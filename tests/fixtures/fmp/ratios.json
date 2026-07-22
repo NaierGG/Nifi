@@ -1,0 +1,15 @@
+[
+  {
+    "symbol": "AAPL",
+    "grossProfitMarginTTM": 0.45,
+    "operatingProfitMarginTTM": 0.30,
+    "netProfitMarginTTM": 0.25,
+    "currentRatioTTM": 1.25,
+    "priceToEarningsRatioTTM": 20.0,
+    "priceToBookRatioTTM": 8.0,
+    "priceToSalesRatioTTM": 6.0,
+    "priceToFreeCashFlowRatioTTM": 25.0,
+    "debtToEquityRatioTTM": 1.1,
+    "interestCoverageRatioTTM": 18.0
+  }
+]

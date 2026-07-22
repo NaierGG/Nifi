@@ -1,0 +1,16 @@
+[
+  {
+    "date": "2025-09-27",
+    "symbol": "AAPL",
+    "reportedCurrency": "USD",
+    "filingDate": "2025-10-31",
+    "acceptedDate": "2025-10-31 06:01:26",
+    "fiscalYear": 2025,
+    "period": "FY",
+    "totalAssets": 5000,
+    "totalLiabilities": 3500,
+    "totalDebt": 1000,
+    "totalStockholdersEquity": 1500,
+    "cashAndCashEquivalents": 700
+  }
+]

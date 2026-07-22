@@ -1,0 +1,400 @@
+# Interactive Command Specification
+
+## 1. Command language
+
+Commands are entered inside the running application. They are not passed to CMD or PowerShell for evaluation.
+
+General grammar:
+
+```text
+command-line := "/" command-name *(SP argument)
+argument     := option | token | quoted-token
+option       := "--" name ["=" value] | "--" name SP value
+quoted-token := DQUOTE *(escaped-char | nonquote-char) DQUOTE
+escaped-char := "\\\"" | "\\\\" | "\\n" | "\\t"
+```
+
+- Commands and option names are case-insensitive; strategy IDs, preset names, symbols, paths, and values preserve case where relevant.
+- Whitespace separates tokens. Double quotes group spaces. Empty quoted text is allowed only where the command permits it.
+- Unknown options, duplicate singleton options, missing values, malformed quotes, and trailing unexpected arguments are errors.
+- Phase 3 `/filter` comparison operators are exactly `=`, `!=`, `<`, `<=`, `>`, `>=`, and `between`, restricted by metric type. Additional operators remain future extensions.
+- Numeric suffixes: `K`, `M`, `B`, `T` for counts/currency; `%` is required or strongly preferred for percentage-point input. A bare value for a ratio metric is interpreted as percentage points and the normalized interpretation is echoed before saving (for example `15` -> `15%` -> `0.15`). Currency values use the instrument/reporting currency unless a metric explicitly has a base currency.
+- Dates are ISO `YYYY-MM-DD`; timestamps are ISO 8601. Duration values use `m`, `h`, `d` (for example `30m`, `7d`).
+- Destructive or secret-affecting actions prompt for confirmation unless `--yes` is explicitly supported. Those command confirmations use full `Yes` or `No` responses unless their command contract states otherwise. The startup Terms gate separately accepts `Yes`/`Y` and `No`/`N`, case-insensitive.
+- Success output contains a stable summary line. Errors contain `[CODE] message`, a suggested correction when possible, and no traceback unless a developer diagnostic mode is explicitly enabled.
+
+## 2. State and common behavior
+
+The prompt displays the selected provider, strategy, active-filter count, and whether results exist, subject to width. Commands that require state fail without changing state:
+
+- provider required: `/run`, provider-backed `/usage`;
+- strategy required: `/run`, `/preset save`, and `/columns reset`; filters may be defined first;
+- result required: `/results`, `/next`, `/previous`, `/detail`, `/sort`, and `/save`;
+- credential required: provider validation and `/run` when provider requires authentication.
+
+On successful `/run`, the immutable result snapshot becomes current and a sanitized history record
+is written. Changing provider, strategy, filters, or loading a preset clears the current session
+result; its independently persisted history snapshot remains available. Loading historical results
+labels them `Historical snapshot; not refreshed`; rerunning creates a new run/history ID.
+
+## 3. Commands
+
+### `/help`
+
+Syntax:
+
+```text
+/help
+/help <command>
+```
+
+Input: optional registered command name, with or without a leading slash. Output: all currently registered commands or exact usage and behavior for one command. Errors: `E_HELP_TOPIC` for an unknown topic, including a nearest-command suggestion when sufficiently similar. No state change. Metric metadata is available through `/fields`.
+
+### `/terms`
+
+Syntax:
+
+```text
+/terms
+```
+
+Input: none. Output: the complete packaged local Terms of Use and current Terms version. Errors: unexpected arguments produce `E_COMMAND_PARSE`. It does not change or renew acceptance and displays no personal or credential information.
+
+### `/status`
+
+Syntax:
+
+```text
+/status
+```
+
+Input: none. Output: application version, current Terms version and accepted state, execution mode, provider state, and screening availability. It does not display local paths, acceptance timestamp, personal information, credentials, or secret fragments. Errors: unexpected arguments produce `E_COMMAND_PARSE`. No state change.
+
+### `/scan`
+
+Syntax:
+
+```text
+/scan
+/scan list [--available]
+/scan <strategy-id>
+/scan <strategy-id> --defaults
+```
+
+Input: one canonical strategy ID or Phase 6 alias: `rapid` -> `rapid-movers`, `volume` -> `volume-breakout`, `breakout` -> `technical-breakout`, `value` -> `undervalued`, plus `growth`, `quality`, and `custom`. With no argument, show current strategy and description. `list` shows versions and broad active-provider availability; `--available` hides entries whose required broad capabilities are unavailable. Selecting a built-in loads its versioned defaults. If active filters exist, confirmation is mandatory before they are replaced; a decline preserves the complete prior state. Custom has no defaults and retains current filters without confirmation. `--defaults` makes replacement intent explicit but does not bypass confirmation. Output: selected ID/version and the inspectable active filters. Exact definitions are in `STRATEGY_DEFINITIONS.md`. Errors: `E_STRATEGY_UNKNOWN`, `E_CONFIRMATION_DECLINED`, or provider errors while computing an availability list. Exact metric/capability compatibility is frozen and enforced by `/run` before universe acquisition as `E_CAPABILITY_METRIC`.
+
+### `/filter add`
+
+Syntax:
+
+```text
+/filter add <field> <operator> <value>
+/filter add <field> between <lower> <upper>
+```
+
+Examples:
+
+```text
+/filter add price <= 5
+/filter add market_cap >= 500M
+/filter add roe >= 15%
+/filter add price between 1 10
+/filter add exchange = NASDAQ
+/filter add sector != Financials
+```
+
+Input: a canonical field or registered alias, one type-compatible operator, and exactly one operand (two for `between`). `$` is optional for currency values; `%`, `K`, `M`, `B`, and `T` follow the unit rules above. Null handling is fixed to `exclude`. Output: a monotonic session ID (`F1`, `F2`, ...), canonical field, normalized value/unit, range warnings when applicable, and `Combination: AND`. At most 100 filters may be active. Errors: `E_FILTER_METRIC` with a safe correction when available, `E_FILTER_OPERATOR`, `E_FILTER_VALUE`, `E_FILTER_RANGE`, `E_FILTER_LIMIT`, or `E_FILTER_GROUP_UNSUPPORTED`. Validation is atomic and does not require a provider or strategy.
+
+### `/filter edit`
+
+Syntax:
+
+```text
+/filter edit <filter-id> <field> <operator> <value>
+/filter edit <filter-id> <field> between <lower> <upper>
+```
+
+Input: an existing ID plus one complete replacement condition. IDs are case-insensitive and retain their original stable value. Output: the replacement predicate, normalized value/unit, warnings, and `Combination: AND`. Errors: `E_FILTER_NOT_FOUND`, the validation errors from `add`, or `E_COMMAND_PARSE`. Atomic: invalid edits preserve the original.
+
+### `/filter remove`
+
+Syntax:
+
+```text
+/filter remove <filter-id>
+```
+
+Input: exactly one existing ID. Output: the removed ID and predicate. Errors: `E_FILTER_NOT_FOUND` or `E_COMMAND_PARSE`. Removal is immediate because it affects only recoverable session state; remaining IDs are not renumbered and removed IDs are not reused during the session.
+
+### `/filter reset`
+
+Syntax:
+
+```text
+/filter reset
+```
+
+Input: none. Output: the number of session filters removed and `Combination: AND`. The next allocated filter ID remains monotonic. Unexpected arguments produce `E_COMMAND_PARSE`. Presets and persisted data are unaffected.
+
+### `/filters`
+
+Syntax:
+
+```text
+/filters
+```
+
+Input: none. Output: ordered stable IDs, canonical field, operator, normalized/display values, unit, validation warnings, and `Combination: AND`. An empty list is successful and explicitly retains AND combination semantics. Unexpected arguments produce `E_COMMAND_PARSE`. No state change.
+
+### `/fields`
+
+Syntax:
+
+```text
+/fields
+/fields <category-or-field>
+```
+
+Input: no argument, one registered category, one canonical field, or one alias. `/fields` lists all supported fields with category, type, unit, and operators. A category lists its members. A single field or alias shows canonical name, aliases, display name, category, type, unit, operators, valid/recommended ranges, range guidance, required provider capability, and null handling. Errors: `E_FIELD_QUERY` with a safe correction when available, or `E_COMMAND_PARSE` for extra arguments. No state change.
+
+### `/run`
+
+Syntax:
+
+```text
+/run [--universe <universe-id>] [--refresh] [--allow-stale] [--limit <1..10000>] [--missing <exclude|include|show>]
+```
+
+Input: optional provider-supported universe, refresh intent, maximum returned rows, stale permission,
+and run-level missing-data policy. `exclude` is the default. `include` may rank an unevaluable
+candidate with warnings; `show` keeps it unranked in a review table. Explicit failures exclude.
+Output: frozen run/strategy/capability/analytics versions, score coverage, terminal status, pipeline
+and disposition counts, ranked rows, top reasons/warnings, and sanitized diagnostics. A completed
+or partial run writes a sanitized history record and immutable result snapshot. Errors:
+provider/credential/strategy missing; invalid options; unsupported capability/metric;
+provider/auth/rate-limit/data/persistence errors. Preflight precedes universe acquisition.
+
+### `/results`
+
+Syntax:
+
+```text
+/results
+/next
+/previous
+```
+
+Input: no arguments. `/results` shows the current page; `/next` and `/previous` move one page.
+Output: strategy columns, original stable rank, score/coverage, warnings, per-row data watermark,
+current sort, page range, and `refreshed|historical snapshot` origin. Below 80 columns, rows become
+wrapped cards; numeric values remain complete. Errors: `E_RESULTS_NONE`, `E_PAGE_RANGE`, or `E_COMMAND_PARSE`.
+Pagination and rendering never mutate the immutable snapshot.
+
+### `/detail`
+
+Syntax:
+
+```text
+/detail <ticker>
+/detail <ticker> market
+/detail <ticker> valuation
+/detail <ticker> financials
+/detail <ticker> technical
+/detail <ticker> risks
+```
+
+Input: exact ticker from the active result and optional allow-listed section. Full output includes
+identity; price/liquidity; valuation; profitability/growth/stability; technical metrics; matched
+strategy/version; original rank; score identity/coverage/components; inclusion reasons;
+missing/stale data; warnings; and provider/status/as-of/observed-at/derivation provenance. Section forms restrict the
+observation/warning family. Historical detail is labeled not refreshed. Errors:
+`E_RESULTS_NONE`, `E_RESULT_NOT_FOUND`, or `E_COMMAND_PARSE`. Raw provider payloads are never shown.
+
+### `/sort`
+
+Syntax:
+
+```text
+/sort <field> <asc|desc>
+```
+
+Input: a special result field (`rank`, `score`, `score_coverage`, `warnings`) or canonical/aliased
+metric and an exact direction. Output: first page under the new view sort. Missing values are last
+in both directions; ties end with symbol/instrument ID. Errors: `E_RESULTS_NONE`,
+`E_SORT_COLUMN`, or `E_COMMAND_PARSE`. Stored ranks and snapshots do not change.
+
+### `/columns`
+
+Syntax:
+
+```text
+/columns
+/columns add <field>
+/columns remove <field>
+/columns reset
+```
+
+Input: no argument to inspect or one canonical/aliased metric. `reset` restores the active
+strategy's defaults. Rank/symbol are required; score/coverage/warnings are implicit metadata.
+Errors: `E_STRATEGY_NOT_SELECTED`, `E_COLUMN_UNKNOWN`, `E_COLUMN_REQUIRED`,
+`E_COLUMN_DUPLICATE`, or `E_COMMAND_PARSE`. Changes affect session view and future preset/export
+projections, not the current run snapshot.
+
+### `/preset`
+
+Syntax:
+
+```text
+/preset list
+/preset save <name>
+/preset show <name>
+/preset load <name>
+/preset delete <name>
+```
+
+Input: one 1-64 character safe name, quoted when it contains spaces. Matching is
+case-insensitive; original display case is retained. Names reject separators, traversal, Windows
+device names, trailing dot/space, and unsafe characters. `save` inserts or updates that name.
+`load` asks for Yes/No confirmation when a strategy is already active, then atomically replaces
+strategy/version, filters (with new monotonic session IDs), sort, columns, result limit, missing
+policy, stale policy, and universe; declining preserves all prior state. It clears the current result.
+`delete` immediately removes exactly the resolved named preset. Output: list or full secret-free
+preset summary. Errors: `E_STRATEGY_NOT_SELECTED`, `E_PRESET_NOT_FOUND`, `E_PRESET_INVALID`,
+`E_PERSISTENCE`, or `E_COMMAND_PARSE`. Presets never contain provider credentials.
+
+### `/save`
+
+Syntax:
+
+```text
+/save csv
+/save json
+/save csv <safe-name>
+/save json <safe-name>
+```
+
+Input: exact format and optional safe filename stem; no directory/path is accepted. A matching
+extension may be supplied once. Without a name, `screening-<run-id-prefix>` is used. Output:
+absolute per-user export path, row count, and schema version. Existing targets are not overwritten.
+CSV is UTF-8 with BOM and CRLF; JSON is UTF-8 without BOM. Both include provider/source/as-of/
+status fields and preserve null separately from zero. Errors: `E_RESULTS_NONE`,
+`E_EXPORT_INVALID`, or `E_EXPORT_WRITE`. Same-directory temporary write, flush/fsync, and exclusive
+same-volume publication ensure failure leaves no partial target or overwrite race. The active view sort/columns are projected into
+the export while original stable ranks remain unchanged. API keys and raw payloads are absent.
+
+### `/history`
+
+Syntax:
+
+```text
+/history
+/history show <id>
+/history rerun <id>
+/history results <id>
+/history delete <id>
+```
+
+Input: no argument to list, or one exact/unambiguous UUID prefix. `show` displays execution time,
+strategy/version, provider, capability version, counts, and data timestamps. `results` loads the
+stored immutable snapshot without provider I/O and labels it historical/not refreshed. `rerun`
+reconstructs the stored request using the current credential and exact stored strategy version,
+then creates a distinct refreshed run/history ID. `delete` immediately removes exactly the
+resolved history record. Errors: `E_HISTORY_NOT_FOUND`, strategy/provider/capability/credential
+errors on rerun, `E_PERSISTENCE`, or `E_COMMAND_PARSE`. History commands never touch credentials,
+presets, cache, or exports.
+
+### `/provider`
+
+Syntax:
+
+```text
+/provider
+/provider list
+/provider select <name>
+/provider capabilities
+/provider probe <symbol>
+```
+
+Input: no argument to show the active provider; `list`; exactly one registered provider name after `select`; `capabilities`; or one validated ticker after `probe`. Output: active provider and safe credential state; registry; selection plus immediate local filter preflight; an explicit account capability report with limitations/filter gaps; or one sanitized normalized mapping summary with `complete|partial|failed` status and diagnostics. Selection remains session-local and never deletes incompatible filters. The demo capability report is offline. A key-required provider uses its securely retrieved key for `capabilities` when present; without one, capability output explicitly reports `credential_required`. `probe` requires a stored/session key. Neither command accepts a key argument. `probe` is the optional manual integration command and does not run a screen, rank a security, or store history. Errors: `E_PROVIDER_UNKNOWN`, `E_PROVIDER_NOT_SELECTED`, `E_CREDENTIAL_MISSING` for `probe`, `E_PROVIDER_AUTH`, `E_PROVIDER_RATE_LIMIT`, `E_PROVIDER_MALFORMED`, `E_PROVIDER_REQUEST`, or `E_COMMAND_PARSE`.
+
+### `/apikey`
+
+Syntax:
+
+```text
+/apikey set
+/apikey remove
+/apikey test
+```
+
+Input: no provider/key arguments; the active provider is mandatory. `set` invokes a distinct non-echoing input method and sets or replaces that provider's key. Inline/trailing arguments are rejected before secret input. The OS keyring is preferred; if unavailable, the key is kept only in an explicitly labeled in-memory session store and is never written to a file. `remove` deletes the active provider key from keyring/session storage; `test` validates a retrieved key through the provider without retrying rejection. Output: only provider ID, `missing|stored-unverified|valid|rejected|not-required`, safe storage mode, and whether replacement occurred—never a fragment, length, hash, target name, or provider message. Errors: `E_PROVIDER_NOT_SELECTED`, `E_CREDENTIAL_NOT_REQUIRED`, `E_CREDENTIAL_MISSING`, `E_CREDENTIAL_INPUT`, `E_CREDENTIAL_STORE`, sanitized provider errors, or `E_COMMAND_PARSE`.
+
+### `/usage`
+
+Syntax:
+
+```text
+/usage
+```
+
+Input: none; uses the active provider and its safely retrieved credential only when required. Output: provider ID, quota limit/remaining/reset, retrieval timestamp, and `provider|estimated|demo|unavailable` source with absent values labeled. Errors: `E_PROVIDER_NOT_SELECTED`, `E_CREDENTIAL_MISSING`, `E_PROVIDER_AUTH`, `E_PROVIDER_RATE_LIMIT`, `E_PROVIDER_TIMEOUT`, `E_PROVIDER_REQUEST`, or `E_COMMAND_PARSE`. The deterministic demo report is offline and fixed.
+
+### `/cache`
+
+Syntax:
+
+```text
+/cache status
+/cache clear
+/cache clear <category>
+```
+
+Input: `status`, or `clear` with optional exact category: `security_universe`, `company_profile`,
+`financial_statements`, `ratios`, `historical_prices`, or `current_quote`. Output: provider list,
+per-category TTL/entry/expired counts and corruption-recovery notice; or exact deletion count/scope.
+Clear is immediate and cache-only. Errors: `E_CACHE_CATEGORY`, `E_PERSISTENCE`, or
+`E_COMMAND_PARSE`. It never touches credentials, consent, presets, history, results, or exports.
+
+### `/settings`
+
+Syntax:
+
+```text
+/settings
+/settings get <name>
+/settings set <name> <value>
+/settings reset <name|all> [--yes]
+```
+
+Input: allow-listed settings only: `color` (`auto|always|never`), `unicode` (`auto|yes|no`), `page_size` (1–200), `confirm_exit` (`yes|no`), `default_universe`, `log_level` (`error|warning|info`), and approved retention/freshness controls. Secrets and arbitrary paths are not generic settings. Output: effective value, source (`default|user|environment`), and restart requirement. Reset all requires confirmation. Errors: `E_SETTING_UNKNOWN`, `E_SETTING_VALUE`, `E_SETTING_READ_ONLY`, persistence/confirmation errors.
+
+### `/clear`
+
+Syntax:
+
+```text
+/clear
+```
+
+Input: none. Output: clears the terminal using terminal APIs where possible and redraws the prompt; if unsupported, prints blank separation. It does not clear application state, cache, history, filters, or results. Unexpected args produce `E_COMMAND_PARSE`.
+
+### `/exit`
+
+Syntax:
+
+```text
+/exit [--yes]
+```
+
+Input: optional confirmation bypass. If a run is active, cancellation/cleanup completes first. If `confirm_exit=yes` or transient unsaved session changes exist, ask `Yes`/`No` unless `--yes`. Output: brief shutdown message; flush sanitized logs and close stores. Errors: persistence/log flush failures are warnings and use a nonzero process status only when integrity is at risk. Declining returns to prompt unchanged.
+
+## 4. Unsupported syntax reserved for later
+
+Parentheses, boolean keywords (`AND`, `OR`, `NOT`), and nested filter groups are rejected with `E_FILTER_GROUP_UNSUPPORTED` and guidance that MVP filters are combined with AND. The parser boundary reserves these tokens so a future expression parser can map them to `AllOf`, `AnyOf`, and `Not` nodes without changing individual predicate syntax.
+
+## 5. Command coverage matrix
+
+Every listed command has defined input, success output, state change, and error behavior above.
+Phase 8 implements `/results`, `/next`, `/previous`, `/detail`, `/sort`, `/columns`, `/preset`,
+`/save`, `/history`, and `/cache` with success, parse/state/validation, persistence, traversal,
+corruption, and atomic-write coverage. `/settings` remains a later-phase product contract.

@@ -1,0 +1,17 @@
+[
+  {
+    "symbol": "AAPL",
+    "companyName": "Synthetic Apple",
+    "currency": "USD",
+    "exchangeShortName": "NASDAQ",
+    "sector": "Technology",
+    "industry": "Consumer Electronics",
+    "country": "US",
+    "price": 198.50,
+    "marketCap": 3000000000000,
+    "averageVolume": 1000000,
+    "isEtf": false,
+    "isAdr": false,
+    "isFund": false
+  }
+]

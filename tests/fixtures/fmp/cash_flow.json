@@ -1,0 +1,26 @@
+[
+  {
+    "date": "2025-09-27",
+    "symbol": "AAPL",
+    "reportedCurrency": "USD",
+    "filingDate": "2025-10-31",
+    "acceptedDate": "2025-10-31 06:01:26",
+    "fiscalYear": 2025,
+    "period": "FY",
+    "operatingCashFlow": 500,
+    "capitalExpenditure": -100,
+    "freeCashFlow": 400
+  },
+  {
+    "date": "2024-09-28",
+    "symbol": "AAPL",
+    "reportedCurrency": "USD",
+    "filingDate": "2024-11-01",
+    "acceptedDate": "2024-11-01 06:01:26",
+    "fiscalYear": 2024,
+    "period": "FY",
+    "operatingCashFlow": 450,
+    "capitalExpenditure": -100,
+    "freeCashFlow": 350
+  }
+]

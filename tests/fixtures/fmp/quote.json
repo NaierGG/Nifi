@@ -1,0 +1,16 @@
+[
+  {
+    "symbol": "AAPL",
+    "name": "Synthetic Apple",
+    "price": 200.00,
+    "changePercentage": 2.5,
+    "volume": 1500000,
+    "yearHigh": 250.00,
+    "yearLow": 100.00,
+    "marketCap": 3010000000000,
+    "priceAvg50": 190.00,
+    "priceAvg200": 175.00,
+    "exchange": "NASDAQ",
+    "timestamp": 1753132800
+  }
+]

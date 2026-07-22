@@ -1,0 +1,5 @@
+[
+  {"symbol": "AAA", "name": "Alpha", "exchangeShortName": "NYSE", "type": "stock"},
+  {"symbol": "BBB", "name": "Beta", "exchangeShortName": "NASDAQ", "type": "stock"},
+  {"symbol": "CCC", "name": "Gamma ETF", "exchangeShortName": "NYSE", "type": "etf"}
+]

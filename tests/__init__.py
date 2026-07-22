@@ -1,0 +1,1 @@
+"""Stock screener test suite."""

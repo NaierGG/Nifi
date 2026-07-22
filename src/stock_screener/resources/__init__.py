@@ -1,0 +1,1 @@
+"""Packaged, versioned local resources."""

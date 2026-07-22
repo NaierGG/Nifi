@@ -1,0 +1,10 @@
+[
+  {
+    "symbol": "AAPL",
+    "evToEBITDATTM": 15.0,
+    "returnOnEquityTTM": 0.32,
+    "returnOnAssetsTTM": 0.18,
+    "returnOnInvestedCapitalTTM": 0.24,
+    "freeCashFlowYieldTTM": 0.04
+  }
+]

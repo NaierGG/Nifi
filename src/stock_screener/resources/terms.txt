@@ -1,0 +1,13 @@
+STOCK SCREENER TERMS OF USE
+
+1. Informational purpose. This application provides stock-screening information only. It does not provide investment, legal, tax, or financial advice.
+
+2. No trading. The application does not place, route, simulate, or recommend trades. You remain solely responsible for any decisions or actions taken outside the application.
+
+3. Data limitations. Market and financial data may be delayed, incomplete, stale, inaccurate, or unavailable. Always verify important information with authoritative sources.
+
+4. No warranties. The application and its local output are provided as-is without warranties of accuracy, availability, fitness, or results, to the extent permitted by applicable law.
+
+5. Provider and export obligations. You are responsible for complying with market-data provider terms, licenses, and restrictions when using or exporting data.
+
+6. Acceptance. By accepting these Terms, you acknowledge these limitations and agree to use the application at your own risk. If you do not agree, do not use the application.
