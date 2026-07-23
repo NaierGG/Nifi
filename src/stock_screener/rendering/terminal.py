@@ -13,6 +13,12 @@ from stock_screener.application.context_models import (
     CommandAction,
     CommandOutcome,
     FieldSummary,
+    GuidedConditionView,
+    GuidedMenuView,
+    GuidedRunSummary,
+    HomeView,
+    PreferenceSettingView,
+    PromptView,
     ResultDetailView,
     ResultPageView,
 )
@@ -22,7 +28,7 @@ from stock_screener.domain.credentials import (
     CredentialStorageMode,
 )
 from stock_screener.domain.errors import ApplicationError
-from stock_screener.domain.filters import FilterCondition, MetricUnit
+from stock_screener.domain.filters import FilterCondition
 from stock_screener.domain.market_data import ProviderFetchResult
 from stock_screener.domain.observations import MetricObservation
 from stock_screener.domain.persistence import (
@@ -32,6 +38,7 @@ from stock_screener.domain.persistence import (
     PresetRecord,
     StoredFilter,
 )
+from stock_screener.domain.preferences import NumberFormat
 from stock_screener.domain.providers import (
     CapabilityAssessment,
     CredentialValidation,
@@ -44,20 +51,39 @@ from stock_screener.domain.screening import CandidateDisposition, ScreeningMatch
 from stock_screener.domain.stocks import FundamentalMetrics, MarketSnapshot, TechnicalMetrics
 from stock_screener.domain.strategies import StrategyDefinition
 from stock_screener.domain.terms import TermsDocument
+from stock_screener.filters.registry import MetricRegistry, create_metric_registry
+from stock_screener.rendering.formatting import MetricDisplayFormatter
 from stock_screener.screening.metrics import identity_value, observation_for
 
 
 class RichTerminalRenderer:
     """Render safe application models without interpreting user markup."""
 
-    def __init__(self, console: Console) -> None:
+    def __init__(
+        self,
+        console: Console,
+        metric_registry: MetricRegistry | None = None,
+    ) -> None:
         self._console = console
+        self._formatter = MetricDisplayFormatter(metric_registry or create_metric_registry())
 
-    @property
-    def prompt(self) -> str:
-        """Return a stable plain-text prompt."""
+    def prompt(self, view: PromptView) -> str:
+        """Return a state-aware prompt with a safe narrow-terminal fallback."""
 
-        return "stockscreener> "
+        if self._console.width < 30:
+            return "NIFI> "
+        parts = [
+            view.provider_label,
+            view.strategy_label,
+            f"{view.filter_count}F",
+        ]
+        if view.result_count is not None:
+            parts.append(f"{view.result_count}R")
+        rendered = f"NIFI [{' | '.join(parts)}]> "
+        if len(rendered) <= max(20, self._console.width - 1):
+            return rendered
+        compact = f"NIFI [{view.provider_label} | {view.filter_count}F]> "
+        return compact if len(compact) <= max(20, self._console.width - 1) else "NIFI> "
 
     def show_banner(self, *, application_name: str, version: str, demo_mode: bool) -> None:
         """Render deterministic startup information."""
@@ -106,6 +132,168 @@ class RichTerminalRenderer:
         else:
             message = "The local configuration was invalid and was preserved. Defaults restored."
         self._console.print(Text(message, style="yellow"))
+
+    def show_preference_recovery(self, *, backup_created: bool) -> None:
+        """Explain preference recovery without revealing a local path."""
+
+        action = "backed up" if backup_created else "preserved"
+        self._console.print(
+            Text(
+                f"The preference file was invalid and was {action}. Safe defaults were restored.",
+                style="yellow",
+            )
+        )
+
+    def show_mode_selection(self) -> None:
+        """Render the one-time interaction-mode selection."""
+
+        text = Text("Choose how you want to use Nifi:\n\n")
+        text.append("[1] Guided mode\n", style="bold")
+        text.append("    Use numbered menus and explanations.\n\n")
+        text.append("[2] Advanced mode\n", style="bold")
+        text.append("    Use slash commands directly.")
+        self._console.print(Panel(text, title="Interaction mode", expand=False))
+
+    def show_mode_selection_invalid(self) -> None:
+        self._console.print(Text("Please select 1 or 2.", style="yellow"))
+
+    def show_welcome(self) -> None:
+        """Render the first guided-launch welcome message."""
+
+        self._console.print(
+            Panel(
+                Text("Welcome to Nifi.\n\nYou can find stocks without memorizing commands."),
+                title="Welcome",
+                expand=False,
+            )
+        )
+
+    def show_home(self, view: HomeView) -> None:
+        """Render the current session dashboard."""
+
+        table = Table(title="NIFI HOME", show_header=False)
+        table.add_row("Provider", view.provider)
+        table.add_row("Provider status", view.provider_status)
+        table.add_row(
+            "Strategy",
+            (
+                f"{view.strategy} v{view.strategy_version}"
+                if view.strategy_version is not None
+                else view.strategy
+            ),
+        )
+        table.add_row("Active filters", str(view.active_filter_count))
+        if view.result_count is None:
+            latest = "No results"
+        else:
+            origin = (
+                "historical snapshot"
+                if view.result_origin is not None
+                and view.result_origin.value == "historical_snapshot"
+                else "refreshed"
+            )
+            latest = f"{view.result_count} {origin} matches"
+        table.add_row("Latest results", latest)
+        table.add_row("Page size", str(view.page_size))
+        table.add_row("Missing data", view.missing_data_policy)
+        table.add_row("Allow stale", "yes" if view.allow_stale else "no")
+        self._console.print(table)
+        if view.next_actions:
+            self.show_next_actions(view.next_actions, numbered=True)
+
+    def show_settings(self, settings: tuple[PreferenceSettingView, ...]) -> None:
+        """Render effective preference values and provenance."""
+
+        table = Table(title="User settings")
+        table.add_column("Setting")
+        table.add_column("Value")
+        table.add_column("Source")
+        for item in settings:
+            table.add_row(item.name, item.value, item.source.value)
+        self._console.print(table)
+
+    def show_settings_reset_cancelled(self) -> None:
+        self._console.print(Text("Settings reset cancelled."))
+
+    def show_guided_menu(self, view: GuidedMenuView) -> None:
+        """Render a reusable numbered menu."""
+
+        content = Text()
+        for index, option in enumerate(view.options):
+            if index:
+                content.append("\n")
+            content.append(f"[{option.number}] {option.label}\n", style="bold")
+            if option.description:
+                content.append(f"    {option.description}\n")
+        content.rstrip()
+        self._console.print(Panel(content, title=view.title, expand=False))
+
+    def show_guided_selection_invalid(self, choices: tuple[int, ...]) -> None:
+        allowed = "/".join(str(item) for item in choices)
+        self._console.print(Text(f"Please select one of: {allowed}.", style="yellow"))
+
+    def show_guided_conditions(
+        self,
+        strategy_name: str,
+        conditions: tuple[GuidedConditionView, ...],
+    ) -> None:
+        """Render human-readable strategy defaults."""
+
+        table = Table(title=f"{strategy_name} default conditions")
+        table.add_column("#", no_wrap=True)
+        table.add_column("Condition")
+        table.add_column("Canonical field")
+        for item in conditions:
+            table.add_row(
+                str(item.position),
+                f"{item.metric_label}: {item.value_text} {item.operator_text}",
+                item.metric_name,
+            )
+        self._console.print(table)
+        if not conditions:
+            self._console.print(
+                Text("This custom screen keeps your existing user-defined conditions.")
+            )
+
+    def show_guided_run_summary(self, summary: GuidedRunSummary) -> None:
+        """Render a compact summary from the immutable result snapshot."""
+
+        message = (
+            f"{summary.strategy_name}: {summary.matched} matched, "
+            f"{summary.returned} returned using {summary.active_filter_count} condition(s)."
+        )
+        if summary.top_symbol is not None:
+            message += f" Highest-ranked: {summary.top_symbol}."
+        self._console.print(Panel(Text(message), title="Screen complete", expand=False))
+
+    def show_guided_zero_results(self, *, active_filter_count: int) -> None:
+        """Explain a successful zero-result run."""
+
+        self._console.print(
+            Panel(
+                Text(
+                    "No stocks matched the active conditions.\n"
+                    f"Active conditions: {active_filter_count}.\n"
+                    "Review /filters or relax one condition before running again."
+                ),
+                title="No matches",
+                expand=False,
+            )
+        )
+
+    def show_next_actions(self, actions: tuple[str, ...], *, numbered: bool = False) -> None:
+        """Render a short contextual hint block."""
+
+        bounded = actions[:5]
+        if not bounded:
+            return
+        if numbered:
+            text = "Next actions:\n" + "\n".join(
+                f"{index}. {action}" for index, action in enumerate(bounded, start=1)
+            )
+        else:
+            text = "Next: " + " | ".join(bounded)
+        self._console.print(Text(text))
 
     def show_status(
         self,
@@ -209,6 +397,7 @@ class RichTerminalRenderer:
         *,
         replaced_filter_count: int,
         active_filters: tuple[FilterCondition, ...],
+        number_format: NumberFormat = NumberFormat.COMPACT,
     ) -> None:
         """Render strategy selection followed by inspectable active filters."""
 
@@ -228,9 +417,14 @@ class RichTerminalRenderer:
         if replaced_filter_count:
             self._console.print(Text(f"Replaced {replaced_filter_count} active filter(s)."))
         self._console.print(Text("Review or edit these filters before /run:"))
-        self.show_filters(active_filters)
+        self.show_filters(active_filters, number_format=number_format)
 
-    def show_screening_result(self, result: ScreeningResult) -> None:
+    def show_screening_result(
+        self,
+        result: ScreeningResult,
+        *,
+        number_format: NumberFormat = NumberFormat.COMPACT,
+    ) -> None:
         """Render deterministic matches plus distinct missing-data review rows."""
 
         counts = result.counts
@@ -270,29 +464,27 @@ class RichTerminalRenderer:
             if item not in {"rank", "symbol", "score", "score_coverage"}
         )
         for column in display_columns:
-            table.add_column(column)
+            table.add_column(self._formatter.label(column))
         table.add_column("Warnings")
         for match in result.matches:
             values = [
                 str(match.rank),
                 match.stock.identity.symbol,
-                self._decimal_text(match.score) if match.score is not None else "n/a",
-                f"{self._decimal_text(match.score_coverage * Decimal('100'))}%",
+                self._formatter.format_score(match.score),
+                self._formatter.format_coverage(match.score_coverage),
             ]
             for column in display_columns:
                 identity = identity_value(match.stock, column)
                 observation = observation_for(match.stock, column)
                 if identity is not None:
                     values.append(identity)
-                elif observation is None or observation.value is None:
-                    values.append("missing")
-                elif isinstance(observation.value, Decimal):
-                    values.append(self._decimal_text(observation.value))
                 else:
                     values.append(
-                        str(observation.value).lower()
-                        if isinstance(observation.value, bool)
-                        else str(observation.value)
+                        self._formatter.format_observation(
+                            column,
+                            observation,
+                            number_format,
+                        )
                     )
             values.append(", ".join(item.code for item in match.risk_warnings) or "-")
             table.add_row(*values)
@@ -357,16 +549,25 @@ class RichTerminalRenderer:
         )
         columns = tuple(item for item in view.columns if item not in {"rank", "symbol"})
         if self._console.width < 80:
-            self._console.print(Text("Compact view: full numeric values; text wraps."))
+            self._console.print(
+                Text(
+                    "Compact view: full numeric values are never silently truncated; "
+                    "abbreviations are marked and text wraps."
+                )
+            )
             for match in view.matches:
                 lines = [f"#{match.rank} {match.stock.identity.symbol}"]
                 if match.score is not None:
-                    lines.append(f"score: {self._decimal_text(match.score)}")
+                    lines.append(f"score: {self._formatter.format_score(match.score)}")
                 lines.append(
-                    f"score_coverage: {self._decimal_text(match.score_coverage * Decimal('100'))}%"
+                    f"score_coverage: {self._formatter.format_coverage(match.score_coverage)}"
                 )
                 lines.append(f"data_as_of: {self._match_as_of_text(match)}")
-                lines.extend(f"{column}: {self._result_value(match, column)}" for column in columns)
+                lines.extend(
+                    f"{self._formatter.label(column)}: "
+                    f"{self._result_value(match, column, view.number_format)}"
+                    for column in columns
+                )
                 lines.append(
                     "warnings: " + (", ".join(item.code for item in match.risk_warnings) or "none")
                 )
@@ -382,16 +583,19 @@ class RichTerminalRenderer:
         table.add_column("Coverage", no_wrap=True)
         table.add_column("Data as of", no_wrap=True)
         for column in columns:
-            table.add_column(column, no_wrap=self._is_numeric_column(column))
+            table.add_column(
+                self._formatter.label(column),
+                no_wrap=self._is_numeric_column(column),
+            )
         table.add_column("Warnings")
         for match in view.matches:
             table.add_row(
                 str(match.rank),
                 match.stock.identity.symbol,
-                self._decimal_text(match.score) if match.score is not None else "n/a",
-                f"{self._decimal_text(match.score_coverage * Decimal('100'))}%",
+                self._formatter.format_score(match.score),
+                self._formatter.format_coverage(match.score_coverage),
                 self._match_as_of_text(match),
-                *(self._result_value(match, column) for column in columns),
+                *(self._result_value(match, column, view.number_format) for column in columns),
                 ", ".join(item.code for item in match.risk_warnings) or "-",
             )
         self._console.print(table)
@@ -429,14 +633,15 @@ class RichTerminalRenderer:
             table.add_row(
                 "Score",
                 (
-                    f"{match.score_name} v{match.score_version}: {self._decimal_text(match.score)}"
+                    f"{match.score_name} v{match.score_version}: "
+                    f"{self._formatter.format_score(match.score)}"
                     if match.score is not None
                     else "Unscored"
                 ),
             )
             table.add_row(
                 "Score coverage",
-                f"{self._decimal_text(match.score_coverage * Decimal('100'))}%",
+                self._formatter.format_coverage(match.score_coverage),
             )
             self._console.print(table)
         if view.section in {None, "market"}:
@@ -444,6 +649,7 @@ class RichTerminalRenderer:
                 "Price and liquidity",
                 tuple(MarketSnapshot.model_fields),
                 match,
+                view.number_format,
             )
         if view.section in {None, "valuation"}:
             self._show_observation_section(
@@ -457,6 +663,7 @@ class RichTerminalRenderer:
                     "free_cash_flow_yield",
                 ),
                 match,
+                view.number_format,
             )
         if view.section in {None, "financials"}:
             valuation = {
@@ -471,10 +678,14 @@ class RichTerminalRenderer:
                 "Profitability, growth, and financial stability",
                 tuple(item for item in FundamentalMetrics.model_fields if item not in valuation),
                 match,
+                view.number_format,
             )
         if view.section in {None, "technical"}:
             self._show_observation_section(
-                "Technical metrics", tuple(TechnicalMetrics.model_fields), match
+                "Technical metrics",
+                tuple(TechnicalMetrics.model_fields),
+                match,
+                view.number_format,
             )
         if view.section is None:
             components = Table(title="Score components")
@@ -485,7 +696,7 @@ class RichTerminalRenderer:
             components.add_column("Explanation")
             for component in match.score_contributions:
                 components.add_row(
-                    component.factor_code,
+                    self._component_label(component.factor_code, component.metric_names),
                     self._decimal_text(component.weight),
                     self._decimal_text(component.weighted_points),
                     "yes" if component.available else "no",
@@ -499,10 +710,24 @@ class RichTerminalRenderer:
                 )
             )
             self._console.print(
-                Text("Missing data: " + (", ".join(match.missing_metric_names) or "none"))
+                Text(
+                    "Missing data: "
+                    + (
+                        ", ".join(
+                            self._formatter.label(item) for item in match.missing_metric_names
+                        )
+                        or "none"
+                    )
+                )
             )
             self._console.print(
-                Text("Stale data: " + (", ".join(match.stale_metric_names) or "none"))
+                Text(
+                    "Stale data: "
+                    + (
+                        ", ".join(self._formatter.label(item) for item in match.stale_metric_names)
+                        or "none"
+                    )
+                )
             )
         if view.section in {None, "risks"}:
             warnings = Table(title="Risk warnings")
@@ -646,12 +871,13 @@ class RichTerminalRenderer:
         title: str,
         metrics: tuple[str, ...],
         match: ScreeningMatch,
+        number_format: NumberFormat,
     ) -> None:
         if self._console.width < 80:
             lines: list[str] = []
             for metric in metrics:
                 observation = observation_for(match.stock, metric)
-                lines.append(self._observation_line(metric, observation))
+                lines.append(self._observation_line(metric, observation, number_format))
             self._console.print(Panel(Text("\n".join(lines)), title=title, expand=False))
             return
         table = Table(title=title)
@@ -665,11 +891,23 @@ class RichTerminalRenderer:
         for metric in metrics:
             observation = observation_for(match.stock, metric)
             if observation is None:
-                table.add_row(metric, "missing", "MISSING", "-", "-", "-", "-")
+                table.add_row(
+                    self._formatter.label(metric),
+                    "missing",
+                    "MISSING",
+                    "-",
+                    "-",
+                    "-",
+                    "-",
+                )
             else:
                 table.add_row(
-                    metric,
-                    self._observation_value(observation.value),
+                    self._formatter.label(metric),
+                    self._formatter.format_observation(
+                        metric,
+                        observation,
+                        number_format,
+                    ),
                     observation.freshness_status.value,
                     observation.source_provider,
                     observation.as_of.isoformat() if observation.as_of is not None else "-",
@@ -678,19 +916,32 @@ class RichTerminalRenderer:
                 )
         self._console.print(table)
 
-    def _result_value(self, match: ScreeningMatch, column: str) -> str:
+    def _result_value(
+        self,
+        match: ScreeningMatch,
+        column: str,
+        number_format: NumberFormat,
+    ) -> str:
         identity = identity_value(match.stock, column)
         if identity is not None:
             return identity
         observation = observation_for(match.stock, column)
-        return "missing" if observation is None else self._observation_value(observation.value)
+        return self._formatter.format_observation(column, observation, number_format)
 
-    @classmethod
-    def _observation_line(cls, metric: str, observation: MetricObservation | None) -> str:
+    def _observation_line(
+        self,
+        metric: str,
+        observation: MetricObservation | None,
+        number_format: NumberFormat,
+    ) -> str:
         if observation is None:
-            return f"{metric}: missing | MISSING | provider - | as-of - | observed-at -"
+            return (
+                f"{self._formatter.label(metric)}: missing | "
+                "MISSING | provider - | as-of - | observed-at -"
+            )
         return (
-            f"{metric}: {cls._observation_value(observation.value)} | "
+            f"{self._formatter.label(metric)}: "
+            f"{self._formatter.format_observation(metric, observation, number_format)} | "
             f"{observation.freshness_status.value} | provider {observation.source_provider} | "
             f"as-of {observation.as_of.isoformat() if observation.as_of is not None else '-'} | "
             f"observed-at {observation.observed_at.isoformat()} | "
@@ -705,16 +956,6 @@ class RichTerminalRenderer:
         )
         return value.isoformat() if value is not None else "missing"
 
-    @classmethod
-    def _observation_value(cls, value: object | None) -> str:
-        if value is None:
-            return "missing"
-        if isinstance(value, Decimal):
-            return cls._decimal_text(value)
-        if isinstance(value, bool):
-            return str(value).lower()
-        return str(value)
-
     @staticmethod
     def _is_numeric_column(column: str) -> bool:
         return column not in {"symbol", "exchange", "sector", "industry", "country", "warnings"}
@@ -723,6 +964,11 @@ class RichTerminalRenderer:
         """Explain safe strategy-replacement responses."""
 
         self._console.print(Text("Please answer Yes, Y, No, or N.", style="yellow"))
+
+    def show_full_confirmation_invalid(self) -> None:
+        """Explain confirmations that intentionally accept full words only."""
+
+        self._console.print(Text("Please answer Yes or No.", style="yellow"))
 
     def show_provider(
         self,
@@ -926,20 +1172,40 @@ class RichTerminalRenderer:
         else:
             self._console.print(Text("No active filters require provider data."))
 
-    def show_filter_added(self, condition: FilterCondition) -> None:
+    def show_filter_added(
+        self,
+        condition: FilterCondition,
+        *,
+        number_format: NumberFormat = NumberFormat.COMPACT,
+    ) -> None:
         """Render a normalized addition and any range warning."""
 
-        self._show_filter_change("Added", condition)
+        self._show_filter_change("Added", condition, number_format)
 
-    def show_filter_edited(self, condition: FilterCondition) -> None:
+    def show_filter_edited(
+        self,
+        condition: FilterCondition,
+        *,
+        number_format: NumberFormat = NumberFormat.COMPACT,
+    ) -> None:
         """Render a normalized atomic replacement."""
 
-        self._show_filter_change("Updated", condition)
+        self._show_filter_change("Updated", condition, number_format)
 
-    def show_filter_removed(self, condition: FilterCondition) -> None:
+    def show_filter_removed(
+        self,
+        condition: FilterCondition,
+        *,
+        number_format: NumberFormat = NumberFormat.COMPACT,
+    ) -> None:
         """Render the stable ID and condition removed."""
 
-        self._console.print(Text(f"Removed {self._condition_text(condition)}"))
+        self._console.print(
+            Text(
+                f"Removed {self._condition_text(condition, number_format)}\n"
+                f"Advanced: Removed {self._canonical_condition_text(condition)}"
+            )
+        )
 
     def show_filter_reset(self, removed_count: int) -> None:
         """Render reset scope without implying persistent deletion."""
@@ -948,7 +1214,12 @@ class RichTerminalRenderer:
             Text(f"Reset active filters: {removed_count} removed. Combination: AND")
         )
 
-    def show_filters(self, conditions: tuple[FilterCondition, ...]) -> None:
+    def show_filters(
+        self,
+        conditions: tuple[FilterCondition, ...],
+        *,
+        number_format: NumberFormat = NumberFormat.COMPACT,
+    ) -> None:
         """Render session-local filters in stable order."""
 
         table = Table(title="Active filters - Combination: AND", show_header=True)
@@ -961,9 +1232,9 @@ class RichTerminalRenderer:
         for condition in conditions:
             table.add_row(
                 condition.id,
-                condition.metric_name,
+                f"{self._formatter.label(condition.metric_name)} ({condition.metric_name})",
                 condition.operator.value,
-                self._operand_text(condition),
+                self._operand_text(condition, number_format),
                 condition.unit.value,
                 " | ".join(condition.validation_warnings) or "-",
             )
@@ -1050,12 +1321,42 @@ class RichTerminalRenderer:
 
     def _show_help(self, outcome: CommandOutcome) -> None:
         title = f"Help: /{outcome.topic}" if outcome.topic is not None else "Available commands"
-        table = Table(title=title, show_header=True, header_style="bold")
-        table.add_column("Command")
-        table.add_column("Behavior")
-        for item in outcome.help_items:
-            table.add_row(Text(item.usage), Text(item.description))
-        self._console.print(table)
+        if outcome.topic is not None:
+            table = Table(title=title, show_header=True, header_style="bold")
+            table.add_column("Command")
+            table.add_column("Behavior")
+            for item in outcome.help_items:
+                table.add_row(Text(item.usage), Text(item.description))
+            self._console.print(table)
+        else:
+            groups = tuple(dict.fromkeys(item.group for item in outcome.help_items))
+            for index, group in enumerate(groups):
+                table = Table(
+                    title=title if index == 0 else group,
+                    show_header=True,
+                    header_style="bold",
+                )
+                table.add_column("Command")
+                table.add_column("Behavior")
+                for item in outcome.help_items:
+                    if item.group == group:
+                        table.add_row(Text(item.usage), Text(item.description))
+                self._console.print(table)
+            self._console.print(
+                Panel(
+                    Text(
+                        "Beginner workflow:\n"
+                        "/start\n\n"
+                        "Advanced workflow:\n"
+                        "/provider select demo\n"
+                        "/scan value --defaults\n"
+                        "/run\n"
+                        "/results"
+                    ),
+                    title="Quick workflows",
+                    expand=False,
+                )
+            )
         self._console.print(
             Text(
                 "MVP scope: the local research workflow includes bounded inputs, sanitized "
@@ -1079,39 +1380,78 @@ class RichTerminalRenderer:
             table.add_row(
                 item.metric_name,
                 item.operator.value,
-                " and ".join(self._format_operand(value, item.unit) for value in item.operands),
+                self._formatter.format_filter_operands(
+                    item.metric_name,
+                    tuple(item.operands),
+                    NumberFormat.COMPACT,
+                ),
                 item.null_handling.value,
             )
         self._console.print(table)
         if not filters:
             self._console.print(Text("No filters; combination remains AND."))
 
-    def _show_filter_change(self, verb: str, condition: FilterCondition) -> None:
-        message = Text(f"{verb} {self._condition_text(condition)}")
+    def _show_filter_change(
+        self,
+        verb: str,
+        condition: FilterCondition,
+        number_format: NumberFormat,
+    ) -> None:
+        message = Text(f"{verb} {self._condition_text(condition, number_format)}")
+        message.append(
+            f"\nAdvanced: {verb} {self._canonical_condition_text(condition)}",
+            style="dim",
+        )
         for warning in condition.validation_warnings:
             message.append(f"\nWarning: {warning}", style="yellow")
         message.append("\nCombination: AND", style="dim")
         self._console.print(message)
 
-    def _condition_text(self, condition: FilterCondition) -> str:
+    def _condition_text(
+        self,
+        condition: FilterCondition,
+        number_format: NumberFormat,
+    ) -> str:
         return (
-            f"{condition.id}: {condition.metric_name} {condition.operator.value} "
-            f"{self._operand_text(condition)}"
+            f"{condition.id}: {self._formatter.label(condition.metric_name)} "
+            f"({condition.metric_name}) {condition.operator.value} "
+            f"{self._operand_text(condition, number_format)}"
         )
 
-    def _operand_text(self, condition: FilterCondition) -> str:
-        return " and ".join(
-            self._format_operand(value, condition.unit) for value in condition.operands
+    def _operand_text(
+        self,
+        condition: FilterCondition,
+        number_format: NumberFormat,
+    ) -> str:
+        return self._formatter.format_filter_operands(
+            condition.metric_name,
+            tuple(condition.operands),
+            number_format,
         )
 
-    @staticmethod
-    def _format_operand(value: Decimal | int | str | bool, unit: MetricUnit) -> str:
+    def _component_label(
+        self,
+        factor_code: str,
+        metric_names: tuple[str, ...],
+    ) -> str:
+        labels = ", ".join(self._formatter.label(item) for item in metric_names)
+        return f"{factor_code.replace('_', ' ').title()} ({labels})"
+
+    @classmethod
+    def _canonical_condition_text(cls, condition: FilterCondition) -> str:
+        operands = " and ".join(
+            cls._canonical_operand(value, condition.unit.value) for value in condition.operands
+        )
+        return f"{condition.id}: {condition.metric_name} {condition.operator.value} {operands}"
+
+    @classmethod
+    def _canonical_operand(cls, value: object, unit: str) -> str:
         if isinstance(value, bool):
             return str(value).lower()
         if isinstance(value, Decimal):
-            canonical = RichTerminalRenderer._decimal_text(value)
-            if unit is MetricUnit.RATIO:
-                percentage = RichTerminalRenderer._decimal_text(value * Decimal("100"))
+            canonical = cls._decimal_text(value)
+            if unit == "ratio":
+                percentage = cls._decimal_text(value * Decimal("100"))
                 return f"{percentage}% (canonical {canonical})"
             return canonical
         return str(value)

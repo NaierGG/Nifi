@@ -117,6 +117,54 @@ class ConfigurationWriteError(ApplicationError):
         )
 
 
+class PreferenceReadError(ApplicationError):
+    """The separate user-preference file could not be read safely."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            code="E_PREFERENCE_READ",
+            category=ErrorCategory.PERSISTENCE,
+            message="User preferences could not be read safely.",
+            suggestion="Check access to the per-user application configuration directory.",
+        )
+
+
+class PreferenceWriteError(ApplicationError):
+    """User preferences could not be atomically persisted."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            code="E_PREFERENCE_WRITE",
+            category=ErrorCategory.PERSISTENCE,
+            message="User preferences could not be saved safely.",
+            suggestion="Check access to the per-user application configuration directory.",
+        )
+
+
+class SettingUnknownError(ApplicationError):
+    """A setting name is outside the allow-listed preference model."""
+
+    def __init__(self, suggestion: str | None = None) -> None:
+        super().__init__(
+            code="E_SETTING_UNKNOWN",
+            category=ErrorCategory.INPUT,
+            message="Unknown setting name.",
+            suggestion=suggestion or "Enter /settings to list supported settings.",
+        )
+
+
+class SettingValueError(ApplicationError):
+    """A setting value cannot be validated for its declared type."""
+
+    def __init__(self, allowed: str) -> None:
+        super().__init__(
+            code="E_SETTING_VALUE",
+            category=ErrorCategory.INPUT,
+            message="The setting value is invalid.",
+            suggestion=f"Allowed values: {allowed}.",
+        )
+
+
 class UnknownMetricError(ApplicationError):
     """A filter field is absent from the authoritative metric registry."""
 

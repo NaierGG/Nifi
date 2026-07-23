@@ -68,6 +68,7 @@ class ResultService:
             history_id=str(state.historical_run_id)
             if state.historical_run_id is not None
             else None,
+            number_format=state.preferences.number_format,
         )
 
     def move(self, state: SessionState, offset: int) -> ResultTransition:
@@ -137,6 +138,7 @@ class ResultService:
             history_id=str(state.historical_run_id)
             if state.historical_run_id is not None
             else None,
+            number_format=state.preferences.number_format,
         )
 
     def export_projection(self, state: SessionState) -> ScreeningResult:

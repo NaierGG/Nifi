@@ -2,7 +2,13 @@
 
 ## Project status and scope
 
-This repository contains Phase 0 contracts and implementation through Phase 10: scaffold/tooling, versioned Terms flow, normalized domain/filter foundation, provider architecture, secure credential handling, deterministic demo provider, HTTP client foundation, the FMP stable adapter, the local screening engine, `local-indicators-v2`, six named/versioned scores, match explainability, `risk-warnings-v1`, paginated results/detail, presets/history, exports, normalized provider caching, the security/reliability hardening pass, standard Python packaging, optional PyInstaller build support, and final MVP acceptance evidence. Before making changes, read `PROJECT_STATE.md`, `SPEC.md`, `ARCHITECTURE.md`, `COMMAND_SPEC.md`, `DATA_DICTIONARY.md`, `FMP_MAPPING.md`, `STRATEGY_DEFINITIONS.md`, `ANALYTICS_MODEL.md`, `SECURITY_MODEL.md`, `TEST_STRATEGY.md`, `SECURITY_REVIEW.md`, and `RELEASE_CHECKLIST.md`.
+This repository contains Phase 0 contracts and implementation through Phase 11A: the Phase 10
+Windows-friendly MVP plus Guided/Advanced modes, bounded persisted preferences, the numbered
+`/start` workflow, `/home`, `/settings`, state-aware prompts, centralized metric-aware display
+formatting, contextual next actions, and exit confirmation. Before making changes, read
+`PROJECT_STATE.md`, `SPEC.md`, `ARCHITECTURE.md`, `COMMAND_SPEC.md`, `DATA_DICTIONARY.md`,
+`FMP_MAPPING.md`, `STRATEGY_DEFINITIONS.md`, `ANALYTICS_MODEL.md`, `SECURITY_MODEL.md`,
+`TEST_STRATEGY.md`, `SECURITY_REVIEW.md`, and `RELEASE_CHECKLIST.md`.
 
 Do not begin a new phase without explicit user authorization. Preserve the rule that the product never executes, routes, simulates, or recommends trades.
 
@@ -43,6 +49,16 @@ Phase 10 freezes application version `1.0.0`, the `stockscreener` and
 PyInstaller one-folder build recipe. Preserve packaged Terms data, keep PyInstaller optional,
 disable UPX, never commit generated build/binary artifacts, and do not describe the unsigned
 standalone bundle as a signed or supported production release.
+
+Phase 11A advances only the application/package release to `1.1.0`; strategy and score definitions
+remain at their frozen `1.0.0` versions. Preserve immutable `UserPreferences` as a model separate
+from `ApplicationSettings`, fixed-path bounded `preferences.json` persistence, atomic
+replacement/corruption backup, in-memory demo/test repositories, and the prohibition on credentials
+or research state in preferences. Guided flows must continue to use `CommandReader`, `TerminalPort`,
+and existing services directly; never duplicate screening logic or synthesize executable command
+strings. Preserve rollback on cancel/Ctrl+C/failure, validated compact prompt projections,
+display-only number formatting, at-most-five contextual actions, full-word exit confirmation, and
+Advanced command compatibility.
 
 ## Architectural guardrails
 

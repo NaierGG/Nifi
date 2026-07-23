@@ -218,3 +218,34 @@ Tests must not assume POSIX signals, permissions, separators, home paths, atomic
 ## 9. Out-of-scope tests for MVP
 
 No tests imply support for trade execution, brokerage connectivity, real-time streaming, nested boolean groups, server/multi-user operation, or arbitrary user code. Reserved expression-node deserialization may be unit-tested, but the CLI must reject it in MVP.
+
+## 10. Phase 11A guided UX test boundary
+
+The guided layer is tested with injected sequence/secret readers, Rich capture consoles, in-memory
+preference repositories, fixed clocks, deterministic demo data, synthetic credential providers,
+and temporary configuration directories. Tests never write preferences to a real user directory or
+use a live credential/network.
+
+Release-blocking coverage includes:
+
+- immutable preference defaults, source tracking, every supported set/reset, bounds, atomic
+  publication, failed replacement cleanup, corrupt/oversized recovery, and in-memory demo mode;
+- one-time Guided/Advanced selection, invalid retry, and persisted no-repeat behavior;
+- `/settings` list/get/set/reset/all confirmation, name suggestions, value errors, page-size view
+  updates, and preservation of filters/results;
+- prompt projections for empty/provider/strategy/filter/result states, narrow fallback, and control
+  character rejection;
+- `/home` for empty, ready, strategy, refreshed, and historical states with hints on/off;
+- `/start` cancellation rollback, registry menus, Demo execution, choose-again/load-only, zero
+  matches, secure credential input/fallback, provider failure, Ctrl+C, and secret non-disclosure;
+- full-word exit confirmation, decline, retry, bypass, disabled confirmation, and Ctrl+C;
+- centralized display formatting for currency, percentage, multiples, relative volume,
+  K/M/B/T boundaries, negatives, missing/stale/non-finite values, full mode, and canonical-value
+  immutability;
+- an end-to-end first installation that accepts Terms, selects Guided mode and Demo, runs a
+  numbered strategy, views results/detail/Home, and exits without provider/filter/help commands or
+  typed metric identifiers.
+
+The complete suite remains branch-aware with an aggregate minimum of 90%. It is rerun under
+`ResourceWarning`-as-error, and the established Ruff, mypy, Bandit, detect-secrets, pip-audit, and
+dependency-consistency gates remain mandatory.

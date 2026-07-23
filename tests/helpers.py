@@ -15,6 +15,7 @@ from stock_screener.application.ports import ConsentStore
 from stock_screener.application.provider_registry import ProviderRegistry
 from stock_screener.cli.shell import TerminalShell
 from stock_screener.commands.dispatcher import create_command_registry
+from stock_screener.domain.preferences import InteractionMode, PreferenceName, UserPreferences
 from stock_screener.domain.terms import ConsentRecord, TermsDocument
 from stock_screener.filters.registry import create_metric_registry
 from stock_screener.providers.demo import DemoProvider
@@ -23,6 +24,7 @@ from stock_screener.security.credentials import EphemeralCredentialStore
 from stock_screener.security.redaction import RedactingResultSanitizer
 from stock_screener.storage.configuration import MemoryConsentStore
 from stock_screener.storage.exports import AtomicExportWriter
+from stock_screener.storage.preferences import MemoryPreferenceRepository
 from stock_screener.storage.repositories import MemoryProviderCache, MemoryResearchRepository
 from stock_screener.strategies import create_strategy_registry
 
@@ -101,7 +103,7 @@ def application_context(
     )
     settings = ApplicationSettings(
         application_name="Stock Screener",
-        version="1.0.0",
+        version="1.1.0",
         demo_mode=demo_mode,
         data_directory=data_directory,
         cache_directory=cache_directory,
@@ -110,11 +112,17 @@ def application_context(
     )
     primary_credentials = EphemeralCredentialStore()
     research = MemoryResearchRepository()
+    preferences = (
+        UserPreferences(mode_selected=True)
+        .with_value(PreferenceName.INTERACTION_MODE, InteractionMode.ADVANCED)
+        .with_value(PreferenceName.CONFIRM_EXIT, False)
+    )
     return ApplicationContext(
         settings=settings,
-        terminal=RichTerminalRenderer(console),
+        terminal=RichTerminalRenderer(console, create_metric_registry()),
         terms=active_terms,
         consent_store=active_store,
+        preference_repository=MemoryPreferenceRepository(preferences),
         clock=FixedClock(),
         provider_registry=provider_registry or ProviderRegistry((DemoProvider(),)),
         credential_manager=credential_manager

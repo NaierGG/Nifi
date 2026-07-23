@@ -17,11 +17,13 @@ from stock_screener.application.ports import (
     ConsentStore,
     CredentialStore,
     HistoryRepository,
+    PreferenceRepository,
     PresetRepository,
     ProviderCache,
 )
 from stock_screener.application.provider_registry import ProviderRegistry
 from stock_screener.domain.terms import TermsDocument
+from stock_screener.filters.registry import create_metric_registry
 from stock_screener.providers.demo import DemoProvider
 from stock_screener.providers.fmp import FmpProvider
 from stock_screener.rendering.terminal import RichTerminalRenderer
@@ -33,6 +35,10 @@ from stock_screener.security.logging import StructuredFileEventLogger
 from stock_screener.security.redaction import RedactingResultSanitizer
 from stock_screener.storage.configuration import FileConsentStore, MemoryConsentStore
 from stock_screener.storage.exports import AtomicExportWriter
+from stock_screener.storage.preferences import (
+    FilePreferenceRepository,
+    MemoryPreferenceRepository,
+)
 from stock_screener.storage.repositories import (
     MemoryProviderCache,
     MemoryResearchRepository,
@@ -85,9 +91,11 @@ def create_application_context(
     credential_primary: CredentialStore
     preset_repository: PresetRepository
     history_repository: HistoryRepository
+    preference_repository: PreferenceRepository
     provider_cache: ProviderCache
     if demo_mode:
         consent_store = MemoryConsentStore()
+        preference_repository = MemoryPreferenceRepository()
         credential_primary = EphemeralCredentialStore()
         memory_research = MemoryResearchRepository()
         preset_repository = memory_research
@@ -95,6 +103,9 @@ def create_application_context(
         provider_cache = MemoryProviderCache()
     else:
         consent_store = FileConsentStore(active_configuration_directory / "config.json")
+        preference_repository = FilePreferenceRepository(
+            active_configuration_directory / "preferences.json"
+        )
         credential_primary = KeyringCredentialStore()
         research = SqliteResearchRepository(settings.data_directory / "research.sqlite3")
         preset_repository = research
@@ -109,9 +120,10 @@ def create_application_context(
     )
     return ApplicationContext(
         settings=settings,
-        terminal=RichTerminalRenderer(console),
+        terminal=RichTerminalRenderer(console, create_metric_registry()),
         terms=terms,
         consent_store=consent_store,
+        preference_repository=preference_repository,
         clock=active_clock,
         provider_registry=ProviderRegistry(
             (DemoProvider(),)

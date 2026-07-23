@@ -39,11 +39,17 @@ class CommandDefinition:
     usage: str
     description: str
     handler: CommandHandler
+    group: str = "Application"
 
     def help_item(self) -> CommandHelp:
         """Return validated metadata for terminal rendering."""
 
-        return CommandHelp(name=self.name, usage=self.usage, description=self.description)
+        return CommandHelp(
+            name=self.name,
+            usage=self.usage,
+            description=self.description,
+            group=self.group,
+        )
 
 
 class CommandRegistry:
@@ -120,6 +126,61 @@ def _handle_status(arguments: tuple[str, ...], registry: CommandRegistry) -> Com
     del registry
     _require_no_arguments("status", arguments)
     return CommandOutcome(action=CommandAction.SHOW_STATUS)
+
+
+def _handle_start(arguments: tuple[str, ...], registry: CommandRegistry) -> CommandOutcome:
+    del registry
+    _require_no_arguments("start", arguments)
+    return CommandOutcome(action=CommandAction.START_GUIDED)
+
+
+def _handle_home(arguments: tuple[str, ...], registry: CommandRegistry) -> CommandOutcome:
+    del registry
+    _require_no_arguments("home", arguments)
+    return CommandOutcome(action=CommandAction.SHOW_HOME)
+
+
+def _handle_settings(arguments: tuple[str, ...], registry: CommandRegistry) -> CommandOutcome:
+    del registry
+    if not arguments:
+        return CommandOutcome(action=CommandAction.SETTINGS, settings_action="list")
+    subcommand = arguments[0].casefold()
+    remaining = arguments[1:]
+    if subcommand == "get" and len(remaining) == 1:
+        return CommandOutcome(
+            action=CommandAction.SETTINGS,
+            settings_action="get",
+            setting_name=remaining[0],
+        )
+    if subcommand == "set" and len(remaining) == 2:
+        return CommandOutcome(
+            action=CommandAction.SETTINGS,
+            settings_action="set",
+            setting_name=remaining[0],
+            setting_value=remaining[1],
+        )
+    if subcommand == "reset":
+        if len(remaining) == 1:
+            return CommandOutcome(
+                action=CommandAction.SETTINGS,
+                settings_action="reset",
+                setting_name=remaining[0],
+            )
+        if (
+            len(remaining) == 2
+            and remaining[0].casefold() == "all"
+            and remaining[1].casefold() == "--yes"
+        ):
+            return CommandOutcome(
+                action=CommandAction.SETTINGS,
+                settings_action="reset",
+                setting_name="all",
+                confirmation_bypass=True,
+            )
+    raise CommandParseError(
+        "Use /settings, /settings get <name>, /settings set <name> <value>, "
+        "or /settings reset <name|all> [--yes]."
+    )
 
 
 def _handle_filter(arguments: tuple[str, ...], registry: CommandRegistry) -> CommandOutcome:
@@ -454,37 +515,37 @@ def _handle_exit(arguments: tuple[str, ...], registry: CommandRegistry) -> Comma
     normalized = tuple(argument.casefold() for argument in arguments)
     if normalized not in ((), ("--yes",)):
         raise CommandParseError("/exit accepts only the optional --yes flag.")
-    return CommandOutcome(action=CommandAction.EXIT)
+    return CommandOutcome(
+        action=CommandAction.EXIT,
+        confirmation_bypass=normalized == ("--yes",),
+    )
 
 
 def create_command_registry() -> CommandRegistry:
-    """Build the Phase 8 registry without import-time mutable registration."""
+    """Build the immutable guided-plus-advanced command registry."""
 
     return CommandRegistry(
         (
             CommandDefinition(
-                name="help",
-                usage="/help [command]",
-                description="Show all commands or detailed help for one command.",
-                handler=_handle_help,
+                name="start",
+                usage="/start",
+                description="Start the numbered guided screening workflow.",
+                handler=_handle_start,
+                group="Getting started",
             ),
             CommandDefinition(
-                name="terms",
-                usage="/terms",
-                description="Show the current local Terms of Use.",
-                handler=_handle_terms,
-            ),
-            CommandDefinition(
-                name="status",
-                usage="/status",
-                description="Show non-sensitive application and consent status.",
-                handler=_handle_status,
+                name="home",
+                usage="/home",
+                description="Show the current session dashboard and useful next actions.",
+                handler=_handle_home,
+                group="Getting started",
             ),
             CommandDefinition(
                 name="scan",
                 usage="/scan [list [--available]|<strategy> [--defaults]]",
                 description="Inspect or load a versioned screening strategy.",
                 handler=_handle_scan,
+                group="Screening",
             ),
             CommandDefinition(
                 name="run",
@@ -494,114 +555,161 @@ def create_command_registry() -> CommandRegistry:
                 ),
                 description="Run the active strategy and inspect ranked local results.",
                 handler=_handle_run,
+                group="Screening",
             ),
             CommandDefinition(
                 name="results",
                 usage="/results",
                 description="Show the active result page without changing its snapshot.",
                 handler=_handle_results,
-            ),
-            CommandDefinition(
-                name="next",
-                usage="/next",
-                description="Show the next active result page.",
-                handler=_handle_next,
-            ),
-            CommandDefinition(
-                name="previous",
-                usage="/previous",
-                description="Show the previous active result page.",
-                handler=_handle_previous,
-            ),
-            CommandDefinition(
-                name="sort",
-                usage="/sort <field> <asc|desc>",
-                description="Sort the current result view with deterministic ties.",
-                handler=_handle_sort,
-            ),
-            CommandDefinition(
-                name="columns",
-                usage="/columns [add <field>|remove <field>|reset]",
-                description="Inspect or change strategy-specific result columns.",
-                handler=_handle_columns,
+                group="Results",
             ),
             CommandDefinition(
                 name="detail",
                 usage="/detail <ticker> [market|valuation|financials|technical|risks]",
                 description="Inspect one match with explanations, warnings, and provenance.",
                 handler=_handle_detail,
+                group="Results",
+            ),
+            CommandDefinition(
+                name="help",
+                usage="/help [command]",
+                description="Show all commands or detailed help for one command.",
+                handler=_handle_help,
+                group="Getting started",
+            ),
+            CommandDefinition(
+                name="terms",
+                usage="/terms",
+                description="Show the current local Terms of Use.",
+                handler=_handle_terms,
+                group="Application",
+            ),
+            CommandDefinition(
+                name="status",
+                usage="/status",
+                description="Show non-sensitive application and consent status.",
+                handler=_handle_status,
+                group="Application",
+            ),
+            CommandDefinition(
+                name="next",
+                usage="/next",
+                description="Show the next active result page.",
+                handler=_handle_next,
+                group="Results",
+            ),
+            CommandDefinition(
+                name="previous",
+                usage="/previous",
+                description="Show the previous active result page.",
+                handler=_handle_previous,
+                group="Results",
+            ),
+            CommandDefinition(
+                name="sort",
+                usage="/sort <field> <asc|desc>",
+                description="Sort the current result view with deterministic ties.",
+                handler=_handle_sort,
+                group="Results",
+            ),
+            CommandDefinition(
+                name="columns",
+                usage="/columns [add <field>|remove <field>|reset]",
+                description="Inspect or change strategy-specific result columns.",
+                handler=_handle_columns,
+                group="Results",
             ),
             CommandDefinition(
                 name="preset",
                 usage="/preset <list|save|load|show|delete> [name]",
                 description="Manage versioned, secret-free screening presets.",
                 handler=_handle_preset,
+                group="Saved research",
             ),
             CommandDefinition(
                 name="history",
                 usage="/history [show|rerun|results|delete <id>]",
                 description="Inspect, reload, rerun, or delete sanitized run history.",
                 handler=_handle_history,
+                group="Saved research",
             ),
             CommandDefinition(
                 name="save",
                 usage="/save <csv|json> [safe-name]",
                 description="Atomically export the active result to the local export directory.",
                 handler=_handle_save,
+                group="Saved research",
             ),
             CommandDefinition(
                 name="cache",
                 usage="/cache <status|clear [category]>",
                 description="Inspect or clear normalized provider cache entries.",
                 handler=_handle_cache,
+                group="Application",
             ),
             CommandDefinition(
                 name="filter",
                 usage="/filter <add|edit|remove|reset> ...",
                 description="Manage validated session-local AND filters.",
                 handler=_handle_filter,
+                group="Screening",
             ),
             CommandDefinition(
                 name="filters",
                 usage="/filters",
                 description="List active filters and normalized values.",
                 handler=_handle_filters,
+                group="Screening",
             ),
             CommandDefinition(
                 name="fields",
                 usage="/fields [category-or-field]",
                 description="List or inspect supported filter fields.",
                 handler=_handle_fields,
+                group="Screening",
             ),
             CommandDefinition(
                 name="provider",
                 usage="/provider [list|select <name>|capabilities|probe <symbol>]",
                 description="Inspect or select a registered market-data provider.",
                 handler=_handle_provider,
+                group="Provider and security",
             ),
             CommandDefinition(
                 name="apikey",
                 usage="/apikey <set|remove|test>",
                 description="Manage the active provider key through non-echoing input.",
                 handler=_handle_apikey,
+                group="Provider and security",
             ),
             CommandDefinition(
                 name="usage",
                 usage="/usage",
                 description="Show active-provider usage or rate-limit information.",
                 handler=_handle_usage,
+                group="Provider and security",
+            ),
+            CommandDefinition(
+                name="settings",
+                usage=("/settings [get <name>|set <name> <value>|reset <name|all> [--yes]]"),
+                description="Inspect or update persistent non-secret user preferences.",
+                handler=_handle_settings,
+                group="Application",
             ),
             CommandDefinition(
                 name="clear",
                 usage="/clear",
                 description="Clear the display without changing application state.",
                 handler=_handle_clear,
+                group="Application",
             ),
             CommandDefinition(
                 name="exit",
                 usage="/exit [--yes]",
                 description="Exit the application cleanly.",
                 handler=_handle_exit,
+                group="Application",
             ),
         )
     )

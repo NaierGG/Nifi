@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from enum import StrEnum
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from stock_screener.domain.persistence import ResultOrigin
+from stock_screener.domain.preferences import NumberFormat, PreferenceSource
 from stock_screener.domain.screening import MissingDataPolicy, ScreeningMatch, ScreeningResult
 from stock_screener.domain.strategies import StrategySort
 
@@ -15,6 +16,9 @@ class CommandAction(StrEnum):
     """Actions the shell can perform after dispatch."""
 
     SHOW_HELP = "show_help"
+    START_GUIDED = "start_guided"
+    SHOW_HOME = "show_home"
+    SETTINGS = "settings"
     SHOW_TERMS = "show_terms"
     SHOW_STATUS = "show_status"
     FILTER_ADD = "filter_add"
@@ -61,6 +65,7 @@ class CommandHelp(BaseModel):
     name: str
     usage: str
     description: str
+    group: str = "Application"
 
 
 class FieldSummary(BaseModel):
@@ -115,6 +120,10 @@ class CommandOutcome(BaseModel):
     export_name: str | None = None
     cache_action: str | None = None
     cache_category: str | None = None
+    settings_action: str | None = None
+    setting_name: str | None = None
+    setting_value: str | None = None
+    confirmation_bypass: bool = False
 
 
 class ResultPageView(BaseModel):
@@ -133,6 +142,7 @@ class ResultPageView(BaseModel):
     sort: tuple[StrategySort, ...]
     origin: ResultOrigin
     history_id: str | None = None
+    number_format: NumberFormat = NumberFormat.COMPACT
 
 
 class ResultDetailView(BaseModel):
@@ -145,3 +155,88 @@ class ResultDetailView(BaseModel):
     section: str | None = None
     origin: ResultOrigin
     history_id: str | None = None
+    number_format: NumberFormat = NumberFormat.COMPACT
+
+
+class PromptView(BaseModel):
+    """Small, validated projection used to build the state-aware prompt."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    provider_label: str = Field(pattern=r"^[a-z0-9-]{1,32}$")
+    strategy_label: str = Field(pattern=r"^[a-z0-9-]{1,32}$")
+    filter_count: int = Field(ge=0, le=100)
+    result_count: int | None = Field(default=None, ge=0, le=10_000)
+
+
+class PreferenceSettingView(BaseModel):
+    """One allow-listed preference row safe for terminal rendering."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    name: str = Field(pattern=r"^[a-z][a-z0-9_]{0,31}$")
+    value: str = Field(min_length=1, max_length=32)
+    source: PreferenceSource
+
+
+class HomeView(BaseModel):
+    """Non-sensitive current-session dashboard projection."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    provider: str = Field(min_length=1, max_length=80)
+    provider_status: str = Field(min_length=1, max_length=100)
+    strategy: str = Field(min_length=1, max_length=120)
+    strategy_version: str | None = Field(default=None, max_length=20)
+    active_filter_count: int = Field(ge=0, le=100)
+    result_count: int | None = Field(default=None, ge=0, le=10_000)
+    result_origin: ResultOrigin | None = None
+    # Historical/session state created before preferences may contain legacy view sizes.
+    page_size: int = Field(ge=1, le=200)
+    missing_data_policy: str = Field(min_length=1, max_length=20)
+    allow_stale: bool
+    next_actions: tuple[str, ...] = Field(default=(), max_length=5)
+
+
+class GuidedMenuOption(BaseModel):
+    """One numbered, bounded menu option."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    number: int = Field(ge=0, le=100)
+    label: str = Field(min_length=1, max_length=120)
+    description: str | None = Field(default=None, max_length=400)
+
+
+class GuidedMenuView(BaseModel):
+    """Reusable numbered menu rendered behind ``TerminalPort``."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    title: str = Field(min_length=1, max_length=160)
+    options: tuple[GuidedMenuOption, ...] = Field(min_length=1, max_length=20)
+    prompt: str = Field(min_length=1, max_length=120)
+
+
+class GuidedConditionView(BaseModel):
+    """Human-readable strategy default shown before a guided commit."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    position: int = Field(ge=1, le=100)
+    metric_name: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
+    metric_label: str = Field(min_length=1, max_length=100)
+    operator_text: str = Field(min_length=1, max_length=40)
+    value_text: str = Field(min_length=1, max_length=120)
+
+
+class GuidedRunSummary(BaseModel):
+    """Compact post-run projection without duplicating result logic."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    strategy_name: str = Field(min_length=1, max_length=100)
+    matched: int = Field(ge=0, le=10_000)
+    returned: int = Field(ge=0, le=10_000)
+    active_filter_count: int = Field(ge=0, le=100)
+    top_symbol: str | None = Field(default=None, max_length=32)

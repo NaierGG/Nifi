@@ -3,7 +3,7 @@
 ## 1. Document status
 
 - Phase: 0 — product specification and architecture
-- Status: approved product baseline; Windows-friendly MVP implementation has completed through Phase 10
+- Status: approved product baseline; Guided UX Core implementation has completed through Phase 11A
 - Product type: interactive, read-only stock screening terminal application
 - Primary platforms: Windows 10 and Windows 11, in both Command Prompt and PowerShell
 - Supported runtime: CPython 3.12.x, 64-bit
@@ -11,8 +11,9 @@
   `local-indicators-v2`, six separately named/versioned strategy scores, match explainability,
   `risk-warnings-v1`, responsive result/detail views, SQLite presets/history/cache, and atomic
   CSV/JSON exports, Phase 9 security/reliability controls, standard Python packaging, and an
-  optional maintainable PyInstaller one-folder build. Retention controls, production signing/
-  updates, legal approval, and final provider licensing policy remain later work.
+  optional maintainable PyInstaller one-folder build, and a registry-backed Guided UX layer with
+  persisted non-secret preferences. Retention controls, production signing/updates, legal
+  approval, and final provider licensing policy remain later work.
 
 ## 2. Product objective
 
@@ -22,19 +23,22 @@ The application is informational software, not investment advice. Acceptance of 
 
 ## 3. Users and primary flow
 
-The MVP serves an individual investor or analyst comfortable with a command prompt but not necessarily with programming.
+The MVP serves an individual investor or analyst who may be entirely unfamiliar with slash
+commands. Guided mode provides numbered menus; Advanced mode preserves direct command use.
 
 First-run flow:
 
 1. Start the application in CMD or PowerShell.
 2. Display the Terms of Use version and require an explicit affirmative or negative response (`Yes`/`Y` or `No`/`N`, case-insensitive).
 3. On rejection, exit successfully; on invalid input, explain valid responses and ask again; on acceptance, record only the acceptance boolean, accepted Terms version, and timestamp.
-4. Select a supported market-data provider.
-5. If the selected provider requires one, enter the API key through non-echoing input and store it
+4. Choose Guided or Advanced mode once; the preference persists separately from consent.
+5. In Guided mode, optionally start the shared `/start` workflow and select a registered provider
+   through a numbered menu.
+6. If the selected provider requires one, enter the API key through non-echoing input and store it
    through the credential service; the demo provider requires none.
-6. Enter the interactive slash-command shell.
-7. Select a strategy with `/scan`, optionally manage filters, and execute `/run`.
-8. Inspect, sort, re-render, save, or export results.
+7. Choose a strategy goal, review its existing defaults, then run or return to the shared shell.
+8. Inspect the result table, top-ranked detail, Home dashboard, or contextual next actions.
+9. Advanced users may select strategies with `/scan`, manage filters, and execute `/run`.
 
 Returning users must accept again when the Terms version changes. A stored credential never bypasses consent.
 
@@ -163,7 +167,26 @@ The exact canonical names and units are in `DATA_DICTIONARY.md`.
 | Presets/history | Persistence repositories | Versioned persistence schemas |
 | No trades | Product boundary; no brokerage port/module | Security tests |
 
-## 10. Unresolved product decisions
+## 10. Guided UX Core requirements
+
+- A new accepted installation receives one persisted `guided|advanced` choice; existing
+  installations without a preference file are informed by the same one-time choice rather than
+  silently changing behavior.
+- `/start` is registry-driven, supports secure credential entry, reviews human-readable strategy
+  defaults, and reuses the existing provider, strategy, screening, result, and credential services.
+- `/home` is read-only and displays only non-sensitive readiness/session facts.
+- The prompt shows bounded normalized provider/strategy/filter/result context and falls back safely
+  at narrow widths.
+- Preferences are immutable values stored separately from Terms and secrets with bounded validated
+  JSON, atomic replacement, corruption recovery, and best-effort owner permissions.
+- `/settings` changes only interaction mode, page size, exit confirmation, number formatting, and
+  next-action hints. It cannot inspect or modify credentials.
+- Human-friendly formatting is display-only. Canonical filter/scoring/persistence/export values and
+  strategy, scoring, risk, indicator, provider-mapping, and history semantics remain unchanged.
+- Guided cancellation, interruption, or provider failure preserves the previously valid immutable
+  session. Advanced slash commands remain compatible.
+
+## 11. Unresolved product decisions
 
 These are intentionally deferred and do not block the architecture:
 

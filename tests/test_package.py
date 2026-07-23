@@ -9,7 +9,7 @@ import stock_screener
 
 
 def test_package_import_exposes_version() -> None:
-    assert stock_screener.__version__ == "1.0.0"
+    assert stock_screener.__version__ == "1.1.0"
 
 
 def test_console_entry_point_is_declared() -> None:

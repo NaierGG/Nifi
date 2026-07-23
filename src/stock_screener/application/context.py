@@ -15,6 +15,7 @@ from stock_screener.application.ports import (
     ConsentStore,
     ExportWriter,
     HistoryRepository,
+    PreferenceRepository,
     PresetRepository,
     ProviderCache,
     ResultSanitizer,
@@ -24,6 +25,7 @@ from stock_screener.application.provider_registry import ProviderRegistry
 from stock_screener.domain.filters import FilterCondition
 from stock_screener.domain.limits import MAX_ACTIVE_FILTERS, MAX_RESULT_LIMIT
 from stock_screener.domain.persistence import ResultOrigin
+from stock_screener.domain.preferences import UserPreferences
 from stock_screener.domain.screening import MissingDataPolicy, ScreeningResult
 from stock_screener.domain.strategies import StrategySort
 from stock_screener.domain.terms import TermsDocument
@@ -49,6 +51,7 @@ class SessionState(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
+    preferences: UserPreferences = Field(default_factory=UserPreferences)
     exit_requested: bool = False
     commands_processed: int = Field(default=0, ge=0)
     active_filters: tuple[FilterCondition, ...] = Field(default=(), max_length=MAX_ACTIVE_FILTERS)
@@ -69,7 +72,7 @@ class SessionState(BaseModel):
     result_origin: ResultOrigin | None = None
     historical_run_id: UUID | None = None
     result_page: int = Field(default=1, ge=1)
-    result_page_size: int = Field(default=5, ge=1, le=200)
+    result_page_size: int = Field(default=10, ge=1, le=200)
     active_sort: tuple[StrategySort, ...] = ()
     active_columns: tuple[str, ...] = ()
     result_limit: int = Field(default=100, ge=1, le=MAX_RESULT_LIMIT)
@@ -204,6 +207,15 @@ class SessionState(BaseModel):
             active_columns=self.active_columns if columns is None else columns,
         )
 
+    def with_preferences(self, preferences: UserPreferences) -> SessionState:
+        """Apply preferences without discarding filters, results, or configuration."""
+
+        return self._replace(
+            preferences=preferences,
+            result_page_size=preferences.page_size,
+            result_page=(1 if preferences.page_size != self.result_page_size else self.result_page),
+        )
+
     def with_preset_configuration(
         self,
         *,
@@ -246,6 +258,7 @@ class ApplicationContext:
     terminal: TerminalPort
     terms: TermsDocument
     consent_store: ConsentStore
+    preference_repository: PreferenceRepository
     clock: Clock
     provider_registry: ProviderRegistry
     credential_manager: CredentialManager

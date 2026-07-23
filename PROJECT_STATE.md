@@ -2,16 +2,131 @@
 
 ## Current phase
 
-**Phase 10: Complete**
+**Phase 11A: Complete**
 
-Completion date: 2026-07-22
+Completion date: 2026-07-23
 
-Phase 10 completes the Windows-friendly MVP packaging, end-user documentation, and final acceptance
-audit. Version `1.0.0` installs through standard Python tooling, supports both console and module
-entry paths, builds as a standard wheel, and has an optional maintainable unsigned PyInstaller
-one-folder recipe. All seven required acceptance flows, the complete quality/security gate, clean
-installation, wheel installation, and standalone demo were executed. No generated binary/build
-artifact remains in the workspace, and no unrelated product or trading feature was added.
+Phase 11A extends the tested Phase 10 MVP to application/package version `1.1.0` with Guided and
+Advanced modes, a registry-backed numbered setup, persistent non-secret preferences, `/start`,
+`/home`, `/settings`, a bounded state-aware prompt, centralized human-friendly display formatting,
+contextual next actions, and exit confirmation. The implementation reuses existing provider,
+credential, strategy, screening, result, and rendering ports; no strategy/scoring/risk/provider/
+indicator/export/history behavior changed, and no unrelated or trading feature was added.
+
+## Phase 11A deliverables
+
+### Guided interaction and preferences
+
+- Added immutable `UserPreferences`, explicit source tracking, typed setting validation, separate
+  `PreferenceRepository`, fixed platformdirs `preferences.json`, bounded validated reads, atomic
+  replacement, corruption/oversize backup recovery, best-effort owner permissions, and an injected
+  in-memory demo/test repository.
+- Added one-time Guided/Advanced selection after accepted Terms. Guided first launch offers the
+  shared `/start` flow once; returning launches do not repeat the selection or welcome question.
+- Added registry-driven provider and strategy menus, secure hidden credential entry/fallback,
+  human-readable strategy-default review, run/load/choose-again/cancel behavior, immutable rollback
+  on cancel/Ctrl+C/failure, actual-result top-stock detail, zero-result guidance, and post-run
+  choices.
+- Implemented `/settings` list/get/set/reset/reset-all, close-name suggestions, allowed-value
+  errors, confirmation bypass, persistence, and safe page-size updates without filter/result loss.
+- Implemented `/home` with non-sensitive provider readiness, strategy/version, filters, refreshed/
+  historical result origin, page size, missing/stale policy, and preference-controlled actions.
+- Replaced the static prompt with a validated `PromptView` such as
+  `NIFI [demo | rapid | 5F | 1R]>`, including narrow-terminal fallback and control rejection.
+- Added one centralized registry-aware display formatter for labels, currency, percentages,
+  multiples, relative volume, K/M/B/T, negatives, missing/stale values, and compact/full modes.
+  Canonical domain, history, CSV, and JSON values remain unchanged.
+- Implemented full-word `/exit` confirmation, decline/retry/Ctrl+C behavior, `/exit --yes`, and
+  `confirm_exit=no`.
+- Reorganized help into Getting started, Screening, Results, Saved research, Provider and security,
+  and Application, with beginner and advanced workflows and focused `/help start|home|settings`.
+
+### Files added
+
+- `src/stock_screener/domain/preferences.py`
+- `src/stock_screener/application/preferences.py`
+- `src/stock_screener/application/dashboard.py`
+- `src/stock_screener/storage/preferences.py`
+- `src/stock_screener/cli/guided.py`
+- `src/stock_screener/rendering/formatting.py`
+- `tests/test_phase11a_preferences.py`
+- `tests/test_phase11a_formatting.py`
+- `tests/test_phase11a_guided.py`
+
+Phase 11A also updates context/ports/bootstrap, command models/dispatch/shell, result and terminal
+views, error/resource bounds, deterministic demo input, existing startup/command helpers and
+tests, package version, `README.md`, `COMMAND_SPEC.md`, `ARCHITECTURE.md`, `SPEC.md`,
+`DATA_DICTIONARY.md`, `SECURITY_MODEL.md`, `TEST_STRATEGY.md`, and `AGENTS.md`.
+
+## Phase 11A verification
+
+- Focused Phase 11A suite: 61 passed.
+- Complete suite: 420 passed on Windows 11, 64-bit CPython 3.12.13.
+- Branch-aware aggregate coverage: 90.78%, above the required 90%.
+- Resource-warning suite: 420 passed with `ResourceWarning` promoted to errors.
+- Ruff format/check: 128 files formatted; final formatter check clean. Ruff lint: no findings.
+- mypy strict/near-strict: no issues in 128 source/test files.
+- Bandit 1.9.4: no reported findings.
+- detect-secrets 1.5.0: scoped source/document/test scan returned an empty `results` object. The
+  literal repository-root `--all-files` command also scanned ignored tool caches and `.venv`, so it
+  reported only cache tags and installed dependency/tool examples; no project source finding was
+  present.
+- pip-audit 2.10.1: no known vulnerabilities. The unpublished local
+  `stock-screener-cli 1.1.0` package was correctly skipped. `PYTHONUTF8=1` and a workspace-local
+  temporary cache were required because pip-audit/pip-api otherwise failed on the non-ASCII
+  workspace path and sandboxed user-cache/network access; the cache was removed afterward.
+- `pip check`: no broken requirements.
+- Standard editable installation built and installed `stock-screener-cli 1.1.0`; both
+  `stockscreener --version` and `python -m stock_screener --version` reported `1.1.0`.
+- The installed `stockscreener --demo` completed the full offline numbered flow: Terms, Guided
+  selection, Demo provider, Rapid Movers review/run, results, actual MOVE detail, Home, and exit.
+
+Exact successful commands:
+
+```powershell
+.venv\Scripts\python.exe -m ruff format .
+.venv\Scripts\python.exe -m ruff format --check .
+.venv\Scripts\python.exe -m ruff check .
+.venv\Scripts\python.exe -m mypy src tests
+.venv\Scripts\python.exe -m pytest -q
+.venv\Scripts\python.exe -W error::ResourceWarning -m pytest -q
+.venv\Scripts\python.exe -m bandit -q -r src -f txt
+.venv\Scripts\python.exe -m detect_secrets scan --all-files --exclude-files '(^|[\\/])(\.venv|\.git|\.mypy_cache|\.pytest_cache|\.ruff_cache|\.pip-audit-cache)([\\/]|$)' .
+$env:PYTHONUTF8='1'; .venv\Scripts\python.exe -m pip_audit --local --progress-spinner off --cache-dir .pip-audit-cache
+.venv\Scripts\python.exe -m pip check
+.venv\Scripts\python.exe -m pip install -e .
+.venv\Scripts\stockscreener.exe --version
+.venv\Scripts\python.exe -m stock_screener --version
+.venv\Scripts\stockscreener.exe --demo
+```
+
+## Phase 11A known limitations
+
+- Guided Custom intentionally loads the current user filters; numbered custom-filter editing is
+  deferred.
+- Guided text is English only. Korean/English localization, autocomplete, interactive command
+  history, and first-run usability studies are not implemented.
+- No live FMP account or native Windows Credential Manager mutation was used in this phase;
+  credential flows remain synthetic/mocked except for existing platform abstraction tests.
+- Preferences are non-secret local JSON and are not encrypted. Same-user processes, administrators,
+  malware, synchronized-folder behavior, and inherited Windows ACLs remain outside the boundary.
+- Narrow terminal layout is deterministic and tested, but full CMD/PowerShell accessibility review
+  across Windows 10, redirected streams, and non-UTF-8 code pages remains pending.
+- Existing Phase 10 distribution, provider licensing, legal review, retention, signing, and
+  enterprise transport residual risks remain unchanged.
+
+## Recommended Phase 11B
+
+If explicitly authorized, focus on Korean/English localization, terminal autocomplete, command
+history, richer guided Custom-filter editing, and structured first-run usability testing. Do not
+begin Phase 11B without user authorization.
+
+## Phase 10 record (historical)
+
+Phase 10 completed the Windows-friendly MVP packaging, end-user documentation, and final acceptance
+audit. Version `1.0.0` installed through standard Python tooling, supported both console and module
+entry paths, built as a standard wheel, and included an optional maintainable unsigned PyInstaller
+one-folder recipe.
 
 ## Phase 10 deliverables
 
@@ -341,7 +456,8 @@ Commands used:
 - Research history stores complete result snapshots inline and has no automatic retention or disk
   quota. Research database corruption fails closed rather than attempting lossy repair; cache
   corruption alone is safe to back up and rebuild automatically.
-- Default page size is fixed until the separately contracted `/settings` command is implemented.
+- Historical Phase 0 note resolved in Phase 11A: `/settings` now persists a page size from 5
+  through 100 and safely updates the current view.
 - Cache policy is category-configurable in dependency composition but has no user settings command.
   FMP caches normalized universe, record-plan results, statements, and bounded history; unsupported
   resource/category combinations remain empty rather than fabricating cache coverage.
@@ -1082,6 +1198,7 @@ No blocking contradiction was found. Deferred choices are listed below rather th
 
 Do not begin another product phase until the user explicitly authorizes it. Production FMP
 licensing/plan and redistribution rights, legal review, retention/disk policy, exchange calendars,
-optional local-data encryption, enterprise transport, settings, signed distribution/update design,
+optional local-data encryption, enterprise transport, signed distribution/update design,
 dependency locking/SBOM, and broader Windows CI remain unresolved and must not be silently inferred
-from Phase 10.
+from Phase 11A. The implemented preference allow-list is not a general retention, transport, or
+security-settings framework.

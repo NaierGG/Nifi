@@ -68,6 +68,11 @@ class ProviderService:
     def providers(self) -> tuple[ProviderDescriptor, ...]:
         return tuple(provider.descriptor() for provider in self._registry.all())
 
+    def static_capabilities(self, provider_id: str) -> ProviderCapabilities:
+        """Return one registered provider's implemented capabilities without network I/O."""
+
+        return self._safe_capabilities(self._registry.get(provider_id))
+
     def select(self, state: SessionState, provider_id: str) -> ProviderSelection:
         provider = self._registry.get(provider_id)
         descriptor = provider.descriptor()

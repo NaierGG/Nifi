@@ -39,6 +39,35 @@ labels them `Historical snapshot; not refreshed`; rerunning creates a new run/hi
 
 ## 3. Commands
 
+### `/start`
+
+Syntax:
+
+```text
+/start
+```
+
+Input: no arguments. Output: numbered registered-provider, screening-goal, default-condition, and
+post-run menus. Provider and strategy choices come from their registries; credential-required
+providers use the non-echoing secret reader and existing credential service. `0` cancels. The
+wizard accumulates choices and commits one immutable state replacement; cancellation, Ctrl+C, or
+failure preserves the prior valid session. Running uses the existing screening service and actual
+immutable result snapshot. Errors use existing provider, credential, capability, screening, and
+persistence codes. No generated slash-command text is executed.
+
+### `/home`
+
+Syntax:
+
+```text
+/home
+```
+
+Input: no arguments. Output: active provider/readiness, strategy/version, filter count, latest
+result count and refreshed/historical origin, page size, missing-data mode, stale-data setting,
+and at most five contextual next actions when enabled. It never displays credentials, credential
+store identifiers, local paths, or raw exceptions. No state change.
+
 ### `/help`
 
 Syntax:
@@ -363,10 +392,20 @@ Syntax:
 /settings
 /settings get <name>
 /settings set <name> <value>
-/settings reset <name|all> [--yes]
+/settings reset <name>
+/settings reset all
+/settings reset all --yes
 ```
 
-Input: allow-listed settings only: `color` (`auto|always|never`), `unicode` (`auto|yes|no`), `page_size` (1–200), `confirm_exit` (`yes|no`), `default_universe`, `log_level` (`error|warning|info`), and approved retention/freshness controls. Secrets and arbitrary paths are not generic settings. Output: effective value, source (`default|user|environment`), and restart requirement. Reset all requires confirmation. Errors: `E_SETTING_UNKNOWN`, `E_SETTING_VALUE`, `E_SETTING_READ_ONLY`, persistence/confirmation errors.
+Phase 11A implementation contract: supported names are `interaction_mode` (`guided|advanced`),
+`page_size` (integer 5 through 100), `confirm_exit` (`yes|no`), `number_format`
+(`compact|full`), and `show_next_actions` (`yes|no`). Names are case-insensitive. Output is a table
+of effective values and `default|user` sources. Setting page size updates the current result view
+without deleting filters or results. Resetting one field restores its default; reset all requires
+full `Yes`/`No` confirmation unless `--yes`. Preferences persist separately from Terms and cannot
+contain credentials or arbitrary paths. Errors: `E_SETTING_UNKNOWN` with a close suggestion,
+`E_SETTING_VALUE` with allowed values, `E_PREFERENCE_READ`, `E_PREFERENCE_WRITE`, or
+`E_COMMAND_PARSE`.
 
 ### `/clear`
 
@@ -397,4 +436,6 @@ Parentheses, boolean keywords (`AND`, `OR`, `NOT`), and nested filter groups are
 Every listed command has defined input, success output, state change, and error behavior above.
 Phase 8 implements `/results`, `/next`, `/previous`, `/detail`, `/sort`, `/columns`, `/preset`,
 `/save`, `/history`, and `/cache` with success, parse/state/validation, persistence, traversal,
-corruption, and atomic-write coverage. `/settings` remains a later-phase product contract.
+corruption, and atomic-write coverage. Phase 11A implements `/start`, `/home`, and `/settings`,
+including numbered cancellation/rollback, persisted preferences, dynamic prompts, and exit
+confirmation coverage.

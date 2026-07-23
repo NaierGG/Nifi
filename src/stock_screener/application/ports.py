@@ -8,6 +8,12 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 from stock_screener.application.context_models import (
     CommandOutcome,
     FieldSummary,
+    GuidedConditionView,
+    GuidedMenuView,
+    GuidedRunSummary,
+    HomeView,
+    PreferenceSettingView,
+    PromptView,
     ResultDetailView,
     ResultPageView,
 )
@@ -29,6 +35,11 @@ from stock_screener.domain.persistence import (
     CacheStatus,
     HistoryRecord,
     PresetRecord,
+)
+from stock_screener.domain.preferences import (
+    NumberFormat,
+    PreferencesLoadResult,
+    UserPreferences,
 )
 from stock_screener.domain.providers import (
     CapabilityAssessment,
@@ -56,6 +67,16 @@ class ConsentStore(Protocol):
 
     def save(self, record: ConsentRecord) -> None:
         """Persist consent atomically."""
+
+
+class PreferenceRepository(Protocol):
+    """Persistence boundary for validated non-secret user preferences."""
+
+    def load(self) -> PreferencesLoadResult:
+        """Load effective preferences and safe recovery metadata."""
+
+    def save(self, preferences: UserPreferences) -> None:
+        """Persist one complete immutable preference replacement atomically."""
 
 
 class CredentialStore(Protocol):
@@ -253,9 +274,8 @@ class MarketDataProvider(Protocol):
 class TerminalPort(Protocol):
     """Rendering operations required by the interactive shell."""
 
-    @property
-    def prompt(self) -> str:
-        """Return the plain input prompt."""
+    def prompt(self, view: PromptView) -> str:
+        """Return a bounded state-aware plain input prompt."""
 
     def show_banner(self, *, application_name: str, version: str, demo_mode: bool) -> None:
         """Render startup information."""
@@ -277,6 +297,49 @@ class TerminalPort(Protocol):
 
     def show_configuration_recovery(self, *, backup_created: bool) -> None:
         """Explain safe recovery from corrupt local configuration."""
+
+    def show_preference_recovery(self, *, backup_created: bool) -> None:
+        """Explain safe recovery from corrupt preference storage."""
+
+    def show_mode_selection(self) -> None:
+        """Render the one-time guided/advanced mode menu."""
+
+    def show_mode_selection_invalid(self) -> None:
+        """Explain that only mode options 1 and 2 are accepted."""
+
+    def show_welcome(self) -> None:
+        """Render the concise first guided-launch welcome panel."""
+
+    def show_home(self, view: HomeView) -> None:
+        """Render the current non-sensitive session dashboard."""
+
+    def show_settings(self, settings: tuple[PreferenceSettingView, ...]) -> None:
+        """Render effective user preferences and their sources."""
+
+    def show_settings_reset_cancelled(self) -> None:
+        """Render a non-error reset-all cancellation."""
+
+    def show_guided_menu(self, view: GuidedMenuView) -> None:
+        """Render one bounded numbered guided menu."""
+
+    def show_guided_selection_invalid(self, choices: tuple[int, ...]) -> None:
+        """Explain the exact accepted numbered choices."""
+
+    def show_guided_conditions(
+        self,
+        strategy_name: str,
+        conditions: tuple[GuidedConditionView, ...],
+    ) -> None:
+        """Render human-readable strategy defaults before commit."""
+
+    def show_guided_run_summary(self, summary: GuidedRunSummary) -> None:
+        """Render a compact immutable post-run summary."""
+
+    def show_guided_zero_results(self, *, active_filter_count: int) -> None:
+        """Explain a successful zero-match run without inventing a ticker."""
+
+    def show_next_actions(self, actions: tuple[str, ...], *, numbered: bool = False) -> None:
+        """Render at most five contextual next actions."""
 
     def show_status(
         self,
@@ -315,10 +378,16 @@ class TerminalPort(Protocol):
         *,
         replaced_filter_count: int,
         active_filters: tuple[FilterCondition, ...],
+        number_format: NumberFormat = NumberFormat.COMPACT,
     ) -> None:
         """Render strategy selection and inspectable loaded filters."""
 
-    def show_screening_result(self, result: ScreeningResult) -> None:
+    def show_screening_result(
+        self,
+        result: ScreeningResult,
+        *,
+        number_format: NumberFormat = NumberFormat.COMPACT,
+    ) -> None:
         """Render ranked matches, missing review rows, warnings, and counts."""
 
     def show_result_page(self, view: ResultPageView) -> None:
@@ -354,19 +423,42 @@ class TerminalPort(Protocol):
     def show_confirmation_invalid(self) -> None:
         """Explain valid Yes/No confirmation responses."""
 
-    def show_filter_added(self, condition: FilterCondition) -> None:
+    def show_full_confirmation_invalid(self) -> None:
+        """Explain confirmations that intentionally accept full words only."""
+
+    def show_filter_added(
+        self,
+        condition: FilterCondition,
+        *,
+        number_format: NumberFormat = NumberFormat.COMPACT,
+    ) -> None:
         """Render an added normalized condition."""
 
-    def show_filter_edited(self, condition: FilterCondition) -> None:
+    def show_filter_edited(
+        self,
+        condition: FilterCondition,
+        *,
+        number_format: NumberFormat = NumberFormat.COMPACT,
+    ) -> None:
         """Render an atomically replaced condition."""
 
-    def show_filter_removed(self, condition: FilterCondition) -> None:
+    def show_filter_removed(
+        self,
+        condition: FilterCondition,
+        *,
+        number_format: NumberFormat = NumberFormat.COMPACT,
+    ) -> None:
         """Render a removed condition."""
 
     def show_filter_reset(self, removed_count: int) -> None:
         """Render the number of session filters cleared."""
 
-    def show_filters(self, conditions: tuple[FilterCondition, ...]) -> None:
+    def show_filters(
+        self,
+        conditions: tuple[FilterCondition, ...],
+        *,
+        number_format: NumberFormat = NumberFormat.COMPACT,
+    ) -> None:
         """Render active conditions with explicit AND logic."""
 
     def show_fields(

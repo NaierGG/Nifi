@@ -45,6 +45,7 @@ src/stock_screener/
     shell.py                  # interactive loop, state replacement, cancellation
     readers.py                # interactive and deterministic input adapters
     consent.py                # Terms gate
+    guided.py                 # numbered provider/strategy/review/post-run orchestration
   commands/
     parser.py                 # bounded command grammar -> command DTOs
     models.py                 # typed command/action/outcome DTOs
@@ -52,6 +53,8 @@ src/stock_screener/
   application/
     context.py                # immutable app/session context models
     ports.py                  # inward provider/credential/terminal protocols
+    dashboard.py              # prompt and Home projections
+    preferences.py            # validated preference use cases
     screening.py              # prepare and execute run
     filters.py                # manage active filter set
     results.py                # result queries/sort/columns
@@ -63,6 +66,7 @@ src/stock_screener/
     exports.py                # allow-listed atomic CSV/JSON export
     persistence.py            # preset/history filter projections
   domain/
+    preferences.py            # immutable non-secret user preferences
     observations.py           # Observation[T], status, provenance
     stocks.py                 # identity and normalized metric groups
     filters.py                # condition/operator/value specifications
@@ -73,6 +77,9 @@ src/stock_screener/
     strategies.py             # versioned strategy value objects
     warnings.py               # warning model/rules
     errors.py                 # typed domain/application error taxonomy
+  rendering/
+    terminal.py               # Rich adapter behind TerminalPort
+    formatting.py             # canonical metric-aware display formatting
   filters/
     registry.py               # authoritative fields, types, units, ranges, capabilities
     parser.py                 # typed unit normalization and semantic validation
@@ -329,7 +336,36 @@ Logging is implemented as per-user UTF-8 JSON Lines with UTC timestamps, level, 
 
 Imports are enforced with architecture tests. Registry construction occurs in bootstrap, avoiding self-registering import side effects and circular dependencies.
 
-## 15. Architectural decision status
+## 15. Phase 11A guided interaction architecture
+
+Guided UX is adapter-layer orchestration over existing application services, not a second
+screening path. `GuidedFlow` reads only through `CommandReader`, renders only through
+`TerminalPort`, discovers providers and strategies from their registries, uses the existing
+credential/provider/strategy/screening/result services, and returns an immutable replacement
+`SessionState`. It never synthesizes slash-command strings. Wizard choices remain local until a
+provider and strategy action is validated; cancel, Ctrl+C, or failure returns the prior state.
+
+`UserPreferences` is an immutable domain value separate from immutable `ApplicationSettings`.
+`PreferenceService` owns validated name/value/reset behavior through a `PreferenceRepository`
+port. Production composition uses a fixed platformdirs `preferences.json`; deterministic demo and
+tests inject an in-memory repository. The JSON schema is bounded and allow-listed, atomic writes
+use same-directory replacement and best-effort owner permissions, and corrupt/oversized files are
+preserved where practical before validated defaults are returned. It stores no provider state,
+credential, research, command, or path.
+
+The shell supplies small validated projections rather than domain state to rendering:
+
+- `PromptView` contains bounded normalized provider/strategy labels and counts;
+- `HomeView` contains only non-sensitive session/readiness facts and contextual actions;
+- guided menu/review/summary views contain registry-derived public metadata;
+- `MetricDisplayFormatter` combines canonical registry labels/units with the display-only
+  `number_format` preference.
+
+Display compaction never mutates canonical Decimal/integer observations, filters, scores, history,
+or export schemas. Both interaction modes use the same prompt, session, command registry, and
+security boundaries. Contextual actions are capped at five and are preference-controlled.
+
+## 16. Architectural decision status
 
 - ADR-001: resolved for the MVP in Phase 10 as standard Python wheel/editable installation plus an
   optional unsigned PyInstaller one-folder developer bundle. Release signing, installer/update

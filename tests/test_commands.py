@@ -55,17 +55,19 @@ def test_registry_lists_and_resolves_detailed_help_case_insensitively() -> None:
 
     assert general.action is CommandAction.SHOW_HELP
     assert [item.name for item in general.help_items] == [
-        "help",
-        "terms",
-        "status",
+        "start",
+        "home",
         "scan",
         "run",
         "results",
+        "detail",
+        "help",
+        "terms",
+        "status",
         "next",
         "previous",
         "sort",
         "columns",
-        "detail",
         "preset",
         "history",
         "save",
@@ -76,6 +78,7 @@ def test_registry_lists_and_resolves_detailed_help_case_insensitively() -> None:
         "provider",
         "apikey",
         "usage",
+        "settings",
         "clear",
         "exit",
     ]

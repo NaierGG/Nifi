@@ -8,6 +8,7 @@ from time import perf_counter
 from stock_screener.application.consent import ConsentService
 from stock_screener.application.context import ApplicationContext, SessionState
 from stock_screener.application.context_models import CommandAction, CommandOutcome, FieldSummary
+from stock_screener.application.dashboard import DashboardService
 from stock_screener.application.exports import ExportService
 from stock_screener.application.filters import FilterService
 from stock_screener.application.history import HistoryService
@@ -16,12 +17,14 @@ from stock_screener.application.observability import (
     new_correlation_id,
     safe_traceback_summary,
 )
+from stock_screener.application.preferences import PreferenceService
 from stock_screener.application.presets import PresetService
 from stock_screener.application.providers import ProviderService
 from stock_screener.application.results import ResultService
 from stock_screener.application.screening import ScreeningService
 from stock_screener.application.strategies import StrategyService
 from stock_screener.cli.consent import ConsentFlow
+from stock_screener.cli.guided import GuidedFlow
 from stock_screener.cli.readers import CommandReader
 from stock_screener.commands.dispatcher import CommandRegistry
 from stock_screener.commands.parser import parse_command
@@ -34,8 +37,14 @@ from stock_screener.domain.errors import (
     StrategyNotSelectedError,
 )
 from stock_screener.domain.persistence import CacheCategory
+from stock_screener.domain.preferences import (
+    InteractionMode,
+    PreferenceRecovery,
+)
+from stock_screener.domain.providers import CredentialValidationState
 from stock_screener.domain.strategies import StrategyDefinition
 from stock_screener.filters.registry import MetricDefinition, MetricRegistry
+from stock_screener.rendering.formatting import MetricDisplayFormatter
 from stock_screener.screening import ScreeningEngine
 from stock_screener.strategies.registry import StrategyRegistry
 
@@ -80,6 +89,20 @@ class TerminalShell:
             self._history_service,
             context.result_sanitizer,
         )
+        self._preference_service = PreferenceService(context.preference_repository)
+        self._dashboard_service = DashboardService(
+            self._provider_service,
+            self._strategy_service,
+        )
+        self._guided_flow = GuidedFlow(
+            terminal=context.terminal,
+            providers=self._provider_service,
+            strategies=self._strategy_service,
+            screening=self._screening_service,
+            results=self._result_service,
+            dashboard=self._dashboard_service,
+            formatter=MetricDisplayFormatter(metric_registry),
+        )
 
     def run(self, reader: CommandReader) -> int:
         """Run until `/exit` or end-of-input and return a process status."""
@@ -102,16 +125,53 @@ class TerminalShell:
             context={"application_version": settings.version},
         )
 
-        state = SessionState()
+        try:
+            preference_load = self._preference_service.load()
+        except ApplicationError as error:
+            terminal.show_error(error)
+            return 1
+        if preference_load.recovery is not PreferenceRecovery.NONE:
+            terminal.show_preference_recovery(
+                backup_created=(preference_load.recovery is PreferenceRecovery.CORRUPT_BACKED_UP)
+            )
+        preferences = preference_load.preferences
+        selected_mode_now = False
+        if not preferences.mode_selected:
+            selected = self._select_interaction_mode(reader)
+            if selected is None:
+                return 0
+            try:
+                preferences = self._preference_service.select_mode(preferences, selected)
+            except ApplicationError as error:
+                terminal.show_error(error)
+                return 1
+            selected_mode_now = True
+        state = SessionState(
+            preferences=preferences,
+            result_page_size=preferences.page_size,
+        )
         terminal.show_banner(
             application_name=settings.application_name,
             version=settings.version,
             demo_mode=settings.demo_mode,
         )
+        if selected_mode_now and preferences.interaction_mode is InteractionMode.GUIDED:
+            terminal.show_welcome()
+            start_now = self._read_yes_no(
+                reader,
+                "Start a guided screen now? [Yes/No]: ",
+                interrupt_returns_none=True,
+            )
+            if start_now is None:
+                terminal.show_interrupted()
+            elif start_now:
+                state = self._guided_flow.run(state, reader)
+            else:
+                terminal.show_home(self._dashboard_service.home(state))
 
         while not state.exit_requested:
             try:
-                line = reader.read_command(terminal.prompt)
+                line = reader.read_command(terminal.prompt(self._dashboard_service.prompt(state)))
             except KeyboardInterrupt:
                 terminal.show_interrupted()
                 continue
@@ -127,7 +187,7 @@ class TerminalShell:
             outcome: CommandOutcome | None = None
             try:
                 outcome = self._registry.dispatch(parse_command(line))
-                state = self._handle_outcome(state, outcome, reader)
+                state, request_exit = self._handle_outcome(state, outcome, reader)
             except KeyboardInterrupt:
                 self._log(
                     "command.cancelled",
@@ -151,6 +211,7 @@ class TerminalShell:
                     },
                 )
                 terminal.show_error(error)
+                self._show_error_next_actions(state, outcome, error)
                 continue
             except Exception as error:
                 self._log(
@@ -166,7 +227,7 @@ class TerminalShell:
                 )
                 terminal.show_error(InternalApplicationError(correlation_id))
                 continue
-            state = state.after_command(request_exit=outcome.action is CommandAction.EXIT)
+            state = state.after_command(request_exit=request_exit)
             self._log(
                 "command.completed",
                 level=LogLevel.INFO,
@@ -217,12 +278,32 @@ class TerminalShell:
         state: SessionState,
         outcome: CommandOutcome,
         reader: CommandReader,
-    ) -> SessionState:
-        """Apply a typed command outcome and return replacement session state."""
+    ) -> tuple[SessionState, bool]:
+        """Apply a typed command outcome and return state plus exit approval."""
 
         terminal = self._context.terminal
         action = outcome.action
-        if action is CommandAction.CLEAR:
+        request_exit = False
+        if action is CommandAction.START_GUIDED:
+            state = self._guided_flow.run(state, reader)
+        elif action is CommandAction.SHOW_HOME:
+            terminal.show_home(self._dashboard_service.home(state))
+        elif action is CommandAction.SETTINGS:
+            state = self._handle_settings(state, outcome, reader)
+        elif action is CommandAction.EXIT:
+            decision: bool | None = True
+            if not outcome.confirmation_bypass and state.preferences.confirm_exit:
+                decision = self._read_yes_no(
+                    reader,
+                    "Exit Nifi? [Yes/No]: ",
+                    interrupt_returns_none=True,
+                )
+                if decision is None:
+                    terminal.show_interrupted()
+            if decision is True:
+                terminal.show_outcome(outcome)
+                request_exit = True
+        elif action is CommandAction.CLEAR:
             terminal.clear()
         elif action is CommandAction.SHOW_TERMS:
             terminal.show_terms(self._context.terms)
@@ -266,7 +347,9 @@ class TerminalShell:
                 strategy_selection.definition,
                 replaced_filter_count=strategy_selection.replaced_filter_count,
                 active_filters=state.active_filters,
+                number_format=state.preferences.number_format,
             )
+            self._next_actions(state, ("/run", "/filters", "/home"))
         elif action is CommandAction.RUN_SCREEN:
             screening_run = self._screening_service.run(
                 state,
@@ -285,9 +368,21 @@ class TerminalShell:
                 refresh=outcome.refresh,
             )
             state = screening_run.state
-            terminal.show_screening_result(screening_run.result)
+            terminal.show_screening_result(
+                screening_run.result,
+                number_format=state.preferences.number_format,
+            )
+            if screening_run.result.matches:
+                self._next_actions(
+                    state,
+                    ("/results", "/detail <ticker>", "/save csv", "/home"),
+                )
+            else:
+                terminal.show_guided_zero_results(active_filter_count=len(state.active_filters))
+                self._next_actions(state, ("/filters", "/scan", "/home"))
         elif action is CommandAction.SHOW_RESULTS:
             terminal.show_result_page(self._result_service.current_page(state))
+            self._next_actions(state, ("/detail <ticker>", "/save csv", "/home"))
         elif action is CommandAction.NEXT_RESULTS:
             transition = self._result_service.move(state, 1)
             state = transition.state
@@ -324,6 +419,7 @@ class TerminalShell:
                     outcome.detail_section,
                 )
             )
+            self._next_actions(state, ("/results", "/save csv", "/home"))
         elif action is CommandAction.PRESET:
             state = self._handle_preset(state, outcome, reader)
         elif action is CommandAction.HISTORY:
@@ -346,7 +442,10 @@ class TerminalShell:
         elif action is CommandAction.FILTER_ADD:
             mutation = self._filter_service.add(state, outcome.filter_tokens)
             if mutation.condition is not None:
-                terminal.show_filter_added(mutation.condition)
+                terminal.show_filter_added(
+                    mutation.condition,
+                    number_format=state.preferences.number_format,
+                )
             state = mutation.state
             self._show_capability_assessment_if_selected(state)
         elif action is CommandAction.FILTER_EDIT:
@@ -356,20 +455,29 @@ class TerminalShell:
                 outcome.filter_tokens,
             )
             if mutation.condition is not None:
-                terminal.show_filter_edited(mutation.condition)
+                terminal.show_filter_edited(
+                    mutation.condition,
+                    number_format=state.preferences.number_format,
+                )
             state = mutation.state
             self._show_capability_assessment_if_selected(state)
         elif action is CommandAction.FILTER_REMOVE:
             mutation = self._filter_service.remove(state, outcome.filter_id or "")
             if mutation.condition is not None:
-                terminal.show_filter_removed(mutation.condition)
+                terminal.show_filter_removed(
+                    mutation.condition,
+                    number_format=state.preferences.number_format,
+                )
             state = mutation.state
         elif action is CommandAction.FILTER_RESET:
             mutation = self._filter_service.reset(state)
             terminal.show_filter_reset(mutation.affected_count)
             state = mutation.state
         elif action is CommandAction.SHOW_FILTERS:
-            terminal.show_filters(state.active_filters)
+            terminal.show_filters(
+                state.active_filters,
+                number_format=state.preferences.number_format,
+            )
         elif action is CommandAction.SHOW_FIELDS:
             metric_definitions = self._metric_registry.query(outcome.field_query)
             terminal.show_fields(
@@ -398,6 +506,7 @@ class TerminalShell:
                 provider_selection.credential_status,
                 provider_selection.assessment,
             )
+            self._next_actions(state, ("/start", "/scan list", "/home"))
         elif action is CommandAction.PROVIDER_CAPABILITIES:
             capabilities, assessment = self._provider_service.capabilities(state, refresh=True)
             terminal.show_provider_capabilities(capabilities, assessment)
@@ -419,11 +528,144 @@ class TerminalShell:
         elif action is CommandAction.API_KEY_TEST:
             validation = self._provider_service.test_credential(state)
             terminal.show_credential_validation(validation)
+            if validation.state in {
+                CredentialValidationState.REJECTED,
+                CredentialValidationState.UNVERIFIED,
+            }:
+                self._next_actions(
+                    state,
+                    ("/apikey set", "/provider capabilities", "/home"),
+                )
         elif action is CommandAction.SHOW_USAGE:
             terminal.show_provider_usage(self._provider_service.usage(state))
         else:
             terminal.show_outcome(outcome)
-        return state
+        return state, request_exit
+
+    def _handle_settings(
+        self,
+        state: SessionState,
+        outcome: CommandOutcome,
+        reader: CommandReader,
+    ) -> SessionState:
+        action = outcome.settings_action or ""
+        terminal = self._context.terminal
+        if action == "list":
+            terminal.show_settings(self._preference_service.views(state.preferences))
+            return state
+        if action == "get":
+            terminal.show_settings(
+                self._preference_service.views(
+                    state.preferences,
+                    outcome.setting_name or "",
+                )
+            )
+            return state
+        if action == "set":
+            updated = self._preference_service.set(
+                state.preferences,
+                outcome.setting_name or "",
+                outcome.setting_value or "",
+            )
+            new_state = state.with_preferences(updated)
+            terminal.show_settings(
+                self._preference_service.views(
+                    updated,
+                    outcome.setting_name or "",
+                )
+            )
+            return new_state
+        raw_name = outcome.setting_name or ""
+        if raw_name.casefold() == "all":
+            if not outcome.confirmation_bypass:
+                confirmed = self._read_yes_no(
+                    reader,
+                    "Reset all user settings to defaults? [Yes/No]: ",
+                    interrupt_returns_none=True,
+                )
+                if confirmed is not True:
+                    if confirmed is None:
+                        terminal.show_interrupted()
+                    terminal.show_settings_reset_cancelled()
+                    return state
+            updated = self._preference_service.reset_all(state.preferences)
+            new_state = state.with_preferences(updated)
+            terminal.show_settings(self._preference_service.views(updated))
+            return new_state
+        updated = self._preference_service.reset(state.preferences, raw_name)
+        new_state = state.with_preferences(updated)
+        terminal.show_settings(self._preference_service.views(updated, raw_name))
+        return new_state
+
+    def _select_interaction_mode(self, reader: CommandReader) -> InteractionMode | None:
+        terminal = self._context.terminal
+        terminal.show_mode_selection()
+        while True:
+            try:
+                response = reader.read_command("Select [1/2]: ")
+            except EOFError:
+                terminal.show_end_of_input()
+                return None
+            except KeyboardInterrupt:
+                terminal.show_interrupted()
+                return None
+            normalized = response.strip()
+            if normalized == "1":
+                return InteractionMode.GUIDED
+            if normalized == "2":
+                return InteractionMode.ADVANCED
+            terminal.show_mode_selection_invalid()
+
+    def _read_yes_no(
+        self,
+        reader: CommandReader,
+        prompt: str,
+        *,
+        interrupt_returns_none: bool,
+    ) -> bool | None:
+        while True:
+            try:
+                response = reader.read_command(prompt)
+            except (EOFError, KeyboardInterrupt):
+                if interrupt_returns_none:
+                    return None
+                raise
+            normalized = response.strip().casefold()
+            if normalized == "yes":
+                return True
+            if normalized == "no":
+                return False
+            self._context.terminal.show_full_confirmation_invalid()
+
+    def _next_actions(self, state: SessionState, actions: tuple[str, ...]) -> None:
+        if state.preferences.show_next_actions:
+            self._context.terminal.show_next_actions(actions[:5])
+
+    def _show_error_next_actions(
+        self,
+        state: SessionState,
+        outcome: CommandOutcome | None,
+        error: ApplicationError,
+    ) -> None:
+        if (
+            not state.preferences.show_next_actions
+            or outcome is None
+            or outcome.action
+            not in {
+                CommandAction.API_KEY_TEST,
+                CommandAction.START_GUIDED,
+                CommandAction.RUN_SCREEN,
+            }
+        ):
+            return
+        if outcome.action is CommandAction.API_KEY_TEST:
+            actions = ("/apikey set", "/provider capabilities", "/home")
+        elif outcome.action is CommandAction.START_GUIDED:
+            actions = ("/start", "/provider list", "/home")
+        else:
+            actions = ("/provider capabilities", "/filters", "/home")
+        del error
+        self._context.terminal.show_next_actions(actions)
 
     def _handle_preset(
         self,
@@ -486,7 +728,10 @@ class TerminalShell:
             refresh=True,
         )
         terminal.show_history_record(record, action="rerun source snapshot")
-        terminal.show_screening_result(rerun.result)
+        terminal.show_screening_result(
+            rerun.result,
+            number_format=rerun.state.preferences.number_format,
+        )
         return rerun.state
 
     def _handle_cache(self, outcome: CommandOutcome) -> None:

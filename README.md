@@ -10,6 +10,8 @@ investment, legal, tax, or financial advice.
 
 ## Highlights
 
+- Guided and advanced interaction modes, a numbered first-run workflow, state-aware prompt, and
+  contextual next actions for users who do not know slash commands.
 - Seven screening modes: Rapid Movers, Volume Breakout, Technical Breakout, Undervalued, Growth,
   Quality, and Custom.
 - Exact-Decimal filters and scores, explicit missing/stale data, deterministic tie-breaking, and
@@ -77,15 +79,23 @@ version, and an ISO-8601 timestamp in the platformdirs per-user configuration di
 Terms version is remembered; a new version requires consent again. Rejecting does not create an
 acceptance record.
 
-After acceptance, choose a provider and strategy:
+After acceptance, a new installation asks once whether to use Guided or Advanced mode. Guided mode
+then offers a numbered setup that can select the offline Demo provider, choose a screening goal,
+review its conditions, run it, show results, and open the top-ranked stock without requiring metric
+names or provider commands. Preferences are stored separately from the Terms record.
 
 ```text
-stockscreener> /provider list
-stockscreener> /provider select demo
-stockscreener> /scan rapid
-stockscreener> /filters
-stockscreener> /run
+Choose how you want to use Nifi:
+
+[1] Guided mode
+[2] Advanced mode
+
+Select [1/2]: 1
+Start a guided screen now? [Yes/No]: Yes
 ```
+
+Returning users keep their selected interaction mode. Use `/start` at any time for the guided
+workflow, `/home` for a session dashboard, and `/settings` to change preferences.
 
 ## Terminal examples
 
@@ -94,23 +104,23 @@ the terminal width.
 
 ```text
 +------------------------ Stock Screener -------------------------+
-| Stock Screener 1.0.0                                            |
+| Stock Screener 1.1.0                                            |
 | Read-only informational software. Market data only; no trading. |
 +-----------------------------------------------------------------+
 
-stockscreener> /scan rapid
+NIFI [demo | no-strategy | 0F]> /scan rapid
 Loaded strategy: Rapid Movers (rapid-movers v1.0.0)
 Score: Momentum Score v1.0.0
 Review or edit these filters before /run.
 
-stockscreener> /run
+NIFI [demo | rapid | 5F]> /run
 Run COMPLETED: universe 9, evaluated 9, matched 1, returned 1
 Rank  Symbol  Score  Coverage  Price  Daily change  Relative volume
-1     MOVE    89.26  100%      14.8   27%           8.5
+1     MOVE    89.26  100.0%    $14.80 +27.0%        8.5x
 ```
 
 ```text
-stockscreener> /detail MOVE risks
+NIFI [demo | rapid | 5F | 1R]> /detail MOVE risks
 Risk warnings
 HIGH_VOLATILITY            ATR14 is unusually high relative to price.
 MISSING_FINANCIAL_DATA     One or more core financial observations are unavailable.
@@ -129,9 +139,9 @@ stockscreener --demo
 ```
 
 The demo uses nine fixed fictional records covering ordinary, low-priced, rapidly moving,
-undervalued, growth, missing, stale, negative-earnings, and illiquid cases. It exercises consent,
-provider selection, filters, a Rapid Movers scan, results/detail, in-memory presets/history/cache,
-usage, status, Terms, and clean exit.
+undervalued, growth, missing, stale, negative-earnings, and illiquid cases. It deterministically
+exercises consent, Guided mode, Demo selection, a Rapid Movers scan, results, detail, Home, and a
+confirmation-safe exit using only in-memory preferences/research/cache and no real user directory.
 
 ## API-key security
 
@@ -167,6 +177,8 @@ Commands are entered inside the application and are never evaluated by CMD or Po
 | Command | Purpose |
 |---|---|
 | `/help [command]` | List commands or show exact help for one command. |
+| `/start` | Run the numbered provider/strategy/review workflow. |
+| `/home` | Show the non-sensitive current-session dashboard and next actions. |
 | `/terms` | Display the current packaged Terms of Use. |
 | `/status` | Show non-sensitive application, provider, strategy, and consent status. |
 | `/provider [list\|select <name>\|capabilities\|probe <symbol>]` | Inspect/select providers or run the explicit one-symbol FMP mapping probe. |
@@ -188,11 +200,32 @@ Commands are entered inside the application and are never evaluated by CMD or Po
 | `/history [show\|rerun\|results\|delete <id>]` | Inspect or reuse immutable run history. |
 | `/save <csv\|json> [safe-name]` | Atomically export the active result to the fixed per-user export directory. |
 | `/cache <status\|clear [category]>` | Inspect or clear normalized provider cache entries. |
+| `/settings [get\|set\|reset ...]` | View or change guided mode, page size, exit confirmation, number format, and hints. |
 | `/clear` | Clear the terminal without deleting state. |
 | `/exit [--yes]` | Close providers/stores/logs and exit safely. |
 
-`/settings` is reserved in the command contract but is not implemented in the MVP. Use
-`/help <command>` for exact arguments and errors.
+`/settings` accepts only `interaction_mode`, `page_size` (5 through 100), `confirm_exit`,
+`number_format`, and `show_next_actions`. Boolean-like values are `yes` or `no`. Resetting all
+settings requires confirmation unless `/settings reset all --yes` is used.
+
+## Guided and advanced use
+
+Guided and advanced modes share the same immutable session, provider registry, strategy registry,
+screening engine, results, and credential services. Guided mode does not generate or execute slash
+commands. It collects numbered choices, then commits one validated state replacement. Cancelling,
+interrupting, or failing the wizard preserves the prior session state.
+
+The prompt summarizes only validated, bounded session data:
+
+```text
+NIFI [no-provider | no-strategy | 0F]>
+NIFI [demo | value | 6F]>
+NIFI [fmp | growth | 5F | 18R]>
+```
+
+Compact number formatting is the default. `/settings set number_format full` switches large
+display values from forms such as `$620.0M` to `$620,000,000`; it never changes domain, filter,
+score, CSV, or JSON values. `/settings set show_next_actions no` hides contextual hints.
 
 ## Strategies
 

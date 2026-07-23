@@ -212,9 +212,27 @@ The SQLite primary key is `(provider_id, category, cache_key, adapter_schema_ver
 
 Default TTLs are: `security_universe` 24 hours, `company_profile` 7 days, `financial_statements` 24 hours, `ratios` 24 hours, `historical_prices` 24 hours, and `current_quote` 5 minutes. Expired rows remain visible to status until cleared or replaced but are never returned as a hit. FMP currently persists normalized universe, record-plan results, statement snapshots, and bounded historical series; unsupported category/resource combinations correctly report zero entries.
 
-## 10. Settings and consent schemas
+## 10. Preferences and consent schemas
 
-Settings are typed key/value records with schema version, source, and update timestamp. Only allow-listed non-secret settings are accepted.
+User preferences are stored in a separate bounded UTF-8 JSON file:
+
+```text
+schema_version: 1
+interaction_mode: guided|advanced
+page_size: integer (5..100)
+confirm_exit: boolean
+number_format: compact|full
+show_next_actions: boolean
+user_overrides: [allow-listed preference name]
+mode_selected: boolean
+```
+
+`user_overrides` records whether each displayed value came from a user choice or the default; it
+contains no arbitrary keys. `mode_selected` prevents repeated first-run questions and is not a
+Terms or identity field. The file contains no credential, provider selection, filters, results,
+history, export path, or command text. Reads are bounded and validated; writes use same-directory
+atomic replacement and best-effort owner-only permissions. Corrupt or oversized input is preserved
+as a backup where practical and replaced with validated defaults.
 
 Consent record:
 

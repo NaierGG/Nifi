@@ -43,7 +43,7 @@ def test_first_launch_rejection_and_versioned_acceptance_are_safe(
     assert "Acceptance is required to use Stock Screener. Exiting." in stream.getvalue()
 
     accepted = tmp_path / "accepted"
-    first = SequenceReader(("Yes", "/exit"))
+    first = SequenceReader(("Yes", "2", "/exit --yes"))
     assert (
         main(
             [],
@@ -59,7 +59,7 @@ def test_first_launch_rejection_and_versioned_acceptance_are_safe(
     )
     assert (accepted / "configuration" / "config.json").is_file()
 
-    reopened = SequenceReader(("/exit",))
+    reopened = SequenceReader(("/exit --yes",))
     assert (
         main(
             [],
@@ -73,7 +73,7 @@ def test_first_launch_rejection_and_versioned_acceptance_are_safe(
         )
         == 0
     )
-    assert reopened.prompts == ["stockscreener> "]
+    assert reopened.prompts == ["NIFI [no-provider | no-strategy | 0F]> "]
 
 
 def test_demo_rapid_movers_acceptance_flow(

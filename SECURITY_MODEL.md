@@ -149,6 +149,12 @@ and control characters, then revalidates the canonical `ScreeningResult` schema.
 ## 9. Consent and safe product behavior
 
 - Consent text is packaged and versioned. Stored acceptance is valid only when its boolean is true and its version exactly matches the packaged Terms version; any Terms content change requires a version change.
+- Phase 11A preferences are a separate fixed-path, bounded, validated JSON document containing
+  only interaction mode, page size, exit confirmation, number format, hint visibility, explicit
+  default/user sources, and the one-time mode-selection marker. It cannot contain credentials,
+  provider state, filters, results, history, command text, or arbitrary paths. Atomic replacement,
+  corrupt/oversized backup recovery, best-effort owner permissions, and in-memory demo/test
+  composition apply.
 - Before consent, only Terms rendering, Yes/No input, basic accessibility rendering, and exit are available. Provider and credential services are not invoked.
 - Declining exits normally and does not store acceptance.
 - Output contains a concise informational-use notice and data timestamp/limitations. Risk warnings remain distinct from match scores.

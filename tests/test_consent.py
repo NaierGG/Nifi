@@ -93,7 +93,7 @@ def test_repeated_launch_does_not_repeat_current_consent(
 
     second = SequenceReader(("/exit",))
     assert shell_for(application_context(console, accepted=False, store=store)).run(second) == 0
-    assert second.prompts == ["stockscreener> "]
+    assert second.prompts == ["NIFI [no-provider | no-strategy | 0F]> "]
 
 
 def test_changed_terms_version_requires_fresh_acceptance(
