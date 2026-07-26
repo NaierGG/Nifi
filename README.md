@@ -145,20 +145,22 @@ confirmation-safe exit using only in-memory preferences/research/cache and no re
 
 ## API-key security
 
-Select a key-required provider before managing its credential:
+Start secure key setup and choose from registered providers that accept API keys:
 
 ```text
-/provider select fmp
 /apikey set
 /apikey test
 /provider capabilities
 ```
 
-`/apikey set` opens a separate non-echoing prompt. Never place a key after a slash command, in a
-process argument, `.env`, configuration file, preset, history record, cache, export, or source
-file. Production storage uses the operating-system keyring/Windows Credential Manager. If a secure
-keyring is unavailable, the application offers only a clearly labeled in-memory session fallback;
-it never silently writes plaintext.
+`/apikey set` first displays a numbered, registry-derived list of key-requiring providers. Choosing
+one updates the active provider only after the key is stored successfully; choosing `0` or pressing
+Ctrl+C cancels without changing provider state. The key itself is then read by a separate
+non-echoing prompt. Never place a key after a slash command, in a process argument, `.env`,
+configuration file, preset, history record, cache, export, or source file. Production storage uses
+the operating-system keyring/Windows Credential Manager. If a secure keyring is unavailable, the
+application offers only a clearly labeled in-memory session fallback; it never silently writes
+plaintext.
 
 Keys, authorization headers, full URLs, provider bodies, raw command text, and result rows are
 excluded from allow-listed rotating diagnostics. Central redaction runs before terminal, history,
@@ -181,6 +183,9 @@ reopen it. Prefix and fuzzy matching are supported. Suggestions become context-a
 strategies, registered providers, filter metrics and their valid operators, current-result
 tickers, saved presets, settings and values, export formats, and result fields.
 
+The palette is rendered as a full-width black panel with white text directly above the input line;
+the selected row uses a dark-gray highlight with bold white text.
+
 Completion metadata is a bounded local snapshot. No provider request is made while typing, no
 filesystem paths are completed, and command history is memory-only and bounded. `/apikey`
 commands are excluded from history; the key itself continues to use the separate non-echoing
@@ -194,7 +199,7 @@ secret prompt. If the enhanced reader cannot initialize, Nifi falls back to the 
 | `/terms` | Display the current packaged Terms of Use. |
 | `/status` | Show non-sensitive application, provider, strategy, and consent status. |
 | `/provider [list\|select <name>\|capabilities\|probe <symbol>]` | Inspect/select providers or run the explicit one-symbol FMP mapping probe. |
-| `/apikey <set\|remove\|test>` | Manage the active provider credential without accepting it as an argument. |
+| `/apikey <set\|remove\|test>` | Choose a key provider, then securely manage its credential without accepting it as an argument. |
 | `/usage` | Show known provider usage/rate-limit information. |
 | `/scan [list [--available]\|<strategy> [--defaults]]` | Inspect or load a versioned strategy. |
 | `/filter add <field> <operator> <value...>` | Add one validated AND predicate. |

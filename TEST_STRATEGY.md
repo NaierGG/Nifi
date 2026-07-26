@@ -259,3 +259,8 @@ settings/value and preset names, export formats, result fields, keyboard binding
 API-key history exclusion, terminal-control sanitization, and basic-reader fallback. A shell test
 proves the snapshot is refreshed before the command prompt. No completion test contacts a provider
 or reads a real user directory.
+
+The layout test asserts that cursor-relative completion floats are removed, the conditional menu is
+the row above the prompt, and black/white/current-selection style rules are explicit. Credential
+shell tests cover registry-derived provider choices, invalid-choice retry, no-prior-selection
+setup, cancel/Ctrl+C rollback, hidden secret input, replacement, and non-disclosure.

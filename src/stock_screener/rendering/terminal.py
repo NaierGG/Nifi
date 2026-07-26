@@ -1019,6 +1019,37 @@ class RichTerminalRenderer:
             )
         self._console.print(table)
 
+    def show_api_key_provider_choices(
+        self,
+        providers: tuple[ProviderDescriptor, ...],
+        *,
+        active_provider_id: str | None,
+    ) -> None:
+        """Render a numbered, registry-derived API provider menu."""
+
+        table = Table(title="Choose an API-key provider", show_header=True)
+        table.add_column("#", justify="right")
+        table.add_column("Provider")
+        table.add_column("ID")
+        table.add_column("Description")
+        for index, descriptor in enumerate(providers, start=1):
+            name = descriptor.display_name
+            if descriptor.provider_id == active_provider_id:
+                name = f"{name} (current)"
+            table.add_row(
+                str(index),
+                name,
+                descriptor.provider_id,
+                descriptor.description,
+            )
+        table.add_row("0", "Cancel", "-", "Keep the current provider and credential unchanged.")
+        self._console.print(table)
+
+    def show_api_key_setup_cancelled(self) -> None:
+        """Render a non-error API-key setup cancellation."""
+
+        self._console.print(Text("API key setup cancelled."))
+
     def show_provider_selected(
         self,
         descriptor: ProviderDescriptor,

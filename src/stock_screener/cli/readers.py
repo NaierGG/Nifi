@@ -12,9 +12,18 @@ from prompt_toolkit import PromptSession
 from prompt_toolkit.buffer import Buffer
 from prompt_toolkit.completion import CompleteEvent, Completer, Completion
 from prompt_toolkit.document import Document
+from prompt_toolkit.filters import has_completions
 from prompt_toolkit.history import History
 from prompt_toolkit.key_binding import KeyBindings
 from prompt_toolkit.key_binding.key_processor import KeyPressEvent
+from prompt_toolkit.layout.containers import (
+    ConditionalContainer,
+    Container,
+    FloatContainer,
+    HSplit,
+)
+from prompt_toolkit.layout.menus import CompletionsMenu, MultiColumnCompletionsMenu
+from prompt_toolkit.styles import Style
 
 from stock_screener.cli.completion import (
     CompletionCandidate,
@@ -27,6 +36,18 @@ from stock_screener.domain.limits import (
     MAX_COMPLETION_CANDIDATES,
 )
 from stock_screener.domain.text import sanitize_untrusted_text
+
+COMMAND_PALETTE_STYLE = Style.from_dict(
+    {
+        "completion-menu": "bg:#000000 #ffffff",
+        "completion-menu.completion": "bg:#000000 #ffffff",
+        "completion-menu.completion.current": "bg:#303030 #ffffff bold",
+        "completion-menu.meta.completion": "bg:#000000 #ffffff",
+        "completion-menu.meta.completion.current": "bg:#303030 #ffffff bold",
+        "scrollbar.background": "bg:#000000",
+        "scrollbar.button": "bg:#ffffff",
+    }
+)
 
 
 class CommandReader(Protocol):
@@ -134,7 +155,11 @@ class PromptToolkitCommandReader:
             complete_while_typing=True,
             history=self._history,
             key_bindings=_command_key_bindings(),
+            reserve_space_for_menu=12,
+            style=COMMAND_PALETTE_STYLE,
+            include_default_pygments_style=False,
         )
+        _position_completion_menu_above(self._session)
 
     def set_completion_context(self, context: CompletionContext) -> None:
         """Replace completion metadata without external calls while typing."""
@@ -263,3 +288,37 @@ def _command_key_bindings() -> KeyBindings:
             buffer.history_forward()
 
     return bindings
+
+
+def _position_completion_menu_above(session: PromptSession[str]) -> None:
+    """Place a full-width completion palette directly above the input line."""
+
+    layout = getattr(session, "layout", None)
+    if layout is None:
+        return
+    stack: list[Container] = [layout.container]
+    while stack:
+        container = stack.pop()
+        if isinstance(container, FloatContainer):
+            completion_floats = tuple(
+                item
+                for item in container.floats
+                if isinstance(
+                    item.content,
+                    (CompletionsMenu, MultiColumnCompletionsMenu),
+                )
+            )
+            if completion_floats:
+                container.floats = [
+                    item for item in container.floats if item not in completion_floats
+                ]
+                container.content = HSplit(
+                    (
+                        ConditionalContainer(
+                            CompletionsMenu(max_height=10, scroll_offset=1),
+                            filter=has_completions,
+                        ),
+                        container.content,
+                    )
+                )
+        stack.extend(container.get_children())

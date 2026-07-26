@@ -484,6 +484,17 @@ class TerminalPort(Protocol):
     ) -> None:
         """Render explicitly registered providers."""
 
+    def show_api_key_provider_choices(
+        self,
+        providers: tuple[ProviderDescriptor, ...],
+        *,
+        active_provider_id: str | None,
+    ) -> None:
+        """Render numbered providers that accept securely stored API keys."""
+
+    def show_api_key_setup_cancelled(self) -> None:
+        """Render a non-error API-key setup cancellation."""
+
     def show_provider_selected(
         self,
         descriptor: ProviderDescriptor,

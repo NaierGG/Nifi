@@ -529,12 +529,15 @@ class TerminalShell:
                 self._provider_service.probe(state, outcome.provider_symbol or "")
             )
         elif action is CommandAction.API_KEY_SET:
-            self._provider_service.ensure_credential_required(state)
+            selected_state = self._select_api_key_provider(state, reader)
+            if selected_state is None:
+                return state, request_exit
             try:
                 secret = reader.read_secret("API key (input hidden): ")
             except (EOFError, KeyboardInterrupt):
                 raise CredentialInputError from None
-            status = self._provider_service.set_credential(state, secret)
+            status = self._provider_service.set_credential(selected_state, secret)
+            state = selected_state
             terminal.show_credential_status(status, action="stored")
         elif action is CommandAction.API_KEY_REMOVE:
             status = self._provider_service.remove_credential(state)
@@ -555,6 +558,53 @@ class TerminalShell:
         else:
             terminal.show_outcome(outcome)
         return state, request_exit
+
+    def _select_api_key_provider(
+        self,
+        state: SessionState,
+        reader: CommandReader,
+    ) -> SessionState | None:
+        """Select a registered key-requiring provider without exposing a secret."""
+
+        providers = tuple(
+            descriptor
+            for descriptor in self._provider_service.providers()
+            if descriptor.requires_api_key
+        )
+        if not providers:
+            self._provider_service.ensure_credential_required(state)
+            return state
+        self._context.terminal.show_api_key_provider_choices(
+            providers,
+            active_provider_id=state.active_provider_id,
+        )
+        valid_choices = tuple(range(len(providers) + 1))
+        while True:
+            try:
+                response = reader.read_command(
+                    f"Select API provider [0-{len(providers)}]: "
+                ).strip()
+            except KeyboardInterrupt:
+                self._context.terminal.show_api_key_setup_cancelled()
+                return None
+            except EOFError:
+                raise CredentialInputError from None
+            if response == "0":
+                self._context.terminal.show_api_key_setup_cancelled()
+                return None
+            try:
+                selected_index = int(response)
+            except ValueError:
+                self._context.terminal.show_guided_selection_invalid(valid_choices)
+                continue
+            if not 1 <= selected_index <= len(providers):
+                self._context.terminal.show_guided_selection_invalid(valid_choices)
+                continue
+            selection = self._provider_service.select(
+                state,
+                providers[selected_index - 1].provider_id,
+            )
+            return selection.state
 
     def _handle_settings(
         self,

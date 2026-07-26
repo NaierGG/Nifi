@@ -10,6 +10,7 @@ from stock_screener.application.presets import PresetService
 from stock_screener.application.provider_registry import ProviderRegistry
 from stock_screener.application.results import SPECIAL_FIELDS
 from stock_screener.commands.dispatcher import (
+    API_KEY_SUBCOMMAND_NAMES,
     COLUMN_SUBCOMMAND_NAMES,
     DETAIL_SECTION_NAMES,
     EXPORT_FORMAT_NAMES,
@@ -163,6 +164,7 @@ COLUMN_SUBCOMMANDS = tuple(CompletionCandidate(value) for value in COLUMN_SUBCOM
 DETAIL_SECTIONS = tuple(CompletionCandidate(value) for value in DETAIL_SECTION_NAMES)
 EXPORT_FORMATS = tuple(CompletionCandidate(value) for value in EXPORT_FORMAT_NAMES)
 SORT_DIRECTIONS = tuple(CompletionCandidate(value) for value in SORT_DIRECTION_NAMES)
+API_KEY_SUBCOMMANDS = tuple(CompletionCandidate(value) for value in API_KEY_SUBCOMMAND_NAMES)
 
 
 def candidates_for(text: str, context: CompletionContext) -> tuple[CompletionCandidate, ...]:
@@ -228,6 +230,8 @@ def candidates_for(text: str, context: CompletionContext) -> tuple[CompletionCan
                 return context.values_for(tokens[2])
     if command == "/save" and position == 1:
         return EXPORT_FORMATS
+    if command == "/apikey" and position == 1:
+        return API_KEY_SUBCOMMANDS
     if command == "/sort":
         if position == 1:
             return context.result_fields

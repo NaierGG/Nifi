@@ -43,16 +43,19 @@ def test_provider_key_and_usage_lifecycle_never_echoes_secrets(
             "/filter add roe >= 15%",
             "/provider capabilities",
             "/apikey set",
+            "1",
             EXPECTED_TEST_KEY,
             "/apikey test",
             "/provider probe ORDN",
             "/usage",
             "/apikey set",
+            "1",
             replacement,
             "/apikey remove",
             "/apikey test",
             "/provider select demo",
             "/apikey set",
+            "0",
             "/usage",
             "/status",
             "/exit",
@@ -76,7 +79,8 @@ def test_provider_key_and_usage_lifecycle_never_echoes_secrets(
     assert "API key removed for provider keyed" in output
     assert "[E_CREDENTIAL_MISSING]" in output
     assert "Selected provider: demo" in output
-    assert "[E_CREDENTIAL_NOT_REQUIRED]" in output
+    assert "Choose an API-key provider" in output
+    assert "API key setup cancelled." in output
     assert "Provider usage: demo" in output
     assert "Market-data provider" in output
     assert EXPECTED_TEST_KEY not in output
@@ -96,7 +100,7 @@ def test_rejected_key_is_reported_without_key_material(
     context, _ = keyed_context(console)
     rejected = "synthetic-rejected-secret"
     reader = SequenceReader(
-        ("/provider select keyed", "/apikey set", rejected, "/apikey test", "/exit")
+        ("/provider select keyed", "/apikey set", "1", rejected, "/apikey test", "/exit")
     )
 
     assert shell_for(context).run(reader) == 0
@@ -125,13 +129,47 @@ def test_cancelled_secret_input_is_safe_and_session_continues(
 ) -> None:
     console, stream = console_capture
     context, _ = keyed_context(console)
-    reader = SequenceReader(("/provider select keyed", "/apikey set", KeyboardInterrupt(), "/exit"))
+    reader = SequenceReader(
+        ("/provider select keyed", "/apikey set", "1", KeyboardInterrupt(), "/exit")
+    )
 
     assert shell_for(context).run(reader) == 0
 
     output = stream.getvalue()
     assert "[E_CREDENTIAL_INPUT]" in output
     assert "Goodbye." in output
+
+
+def test_apikey_set_selects_provider_without_prior_provider_command(
+    console_capture: tuple[Console, StringIO],
+) -> None:
+    console, stream = console_capture
+    context, _ = keyed_context(console)
+    reader = SequenceReader(("/apikey set", "invalid", "9", "1", EXPECTED_TEST_KEY, "/exit"))
+
+    assert shell_for(context).run(reader) == 0
+
+    output = stream.getvalue()
+    assert "Choose an API-key provider" in output
+    assert "Keyed Test Provider" in output
+    assert output.count("Please select one of: 0/1.") == 2
+    assert "API key stored for provider keyed" in output
+    assert EXPECTED_TEST_KEY not in output
+
+
+def test_apikey_provider_choice_ctrl_c_cancels_without_state_change(
+    console_capture: tuple[Console, StringIO],
+) -> None:
+    console, stream = console_capture
+    context, _ = keyed_context(console)
+    reader = SequenceReader(("/apikey set", KeyboardInterrupt(), "/status", "/exit"))
+
+    assert shell_for(context).run(reader) == 0
+
+    output = stream.getvalue()
+    assert "API key setup cancelled." in output
+    assert output.count("Not selected") >= 2
+    assert reader.secret_prompts == []
 
 
 def test_provider_required_commands_fail_safely_without_selection(

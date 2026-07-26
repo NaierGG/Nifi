@@ -23,17 +23,23 @@ schema versions are unchanged.
 - Added terminal-control sanitization and explicit bounds for history, candidates, and description
   text. No arbitrary path completion, dynamic evaluation, shell execution, or schema migration was
   introduced.
+- Follow-up UX refinement replaces cursor-relative completion floats with a full-width conditional
+  row above the input. The palette uses an explicit black background, white text, and dark-gray
+  selected-row styling.
+- `/apikey set` now presents numbered registered key-requiring providers before opening hidden
+  input. Invalid choices retry; `0` and Ctrl+C cancel without state mutation; successful storage
+  commits the selected provider.
 - Added `src/stock_screener/cli/completion.py` and `tests/test_autocomplete.py`; updated
   readers, shell composition, shared limits, preference value metadata, dependency metadata,
   README, command contract, architecture, test strategy, agent guidance, and project state.
 
 ### Verification
 
-- Focused autocomplete/readers suite: 18 tests passed.
-- Complete suite: 435 tests passed on Windows, CPython 3.12.13.
-- Branch-aware aggregate coverage: 90.91%.
+- Focused autocomplete/readers suite: 19 tests passed.
+- Complete suite: 438 tests passed on Windows, CPython 3.12.13.
+- Branch-aware aggregate coverage: 90.89%.
 - Ruff formatting/lint and mypy strict checking passed.
-- ResourceWarning-as-error suite: 435 tests passed with no resource warning.
+- ResourceWarning-as-error suite: 438 tests passed with no resource warning.
 - Bandit 1.9.4 reported no findings; the scoped detect-secrets 1.5.0 scan returned an empty
   `results` object.
 - pip-audit 2.10.1 reported no known vulnerabilities; the unpublished local

@@ -67,6 +67,10 @@ local completion snapshot before each command prompt, and falls back to the basi
 initialization fails. Preserve registry-derived command/strategy/provider/metric/setting/preset/
 result suggestions, no network activity while typing, terminal sanitization, candidate/history
 bounds, memory-only history, and structural exclusion of `/apikey` commands from history.
+Preserve the non-floating full-width palette row above the prompt, its explicit black/white
+high-contrast style, and basic-reader fallback. `/apikey set` must keep its registry-derived
+numbered provider choice, cancellation rollback, and separate hidden secret input; provider state
+changes only after successful credential storage.
 
 ## Architectural guardrails
 

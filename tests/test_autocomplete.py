@@ -7,9 +7,14 @@ from types import SimpleNamespace
 from typing import cast
 
 import pytest
+from prompt_toolkit import PromptSession
 from prompt_toolkit.completion import CompleteEvent
 from prompt_toolkit.document import Document
+from prompt_toolkit.input import DummyInput
 from prompt_toolkit.key_binding.key_processor import KeyPressEvent
+from prompt_toolkit.layout.containers import ConditionalContainer, FloatContainer, HSplit
+from prompt_toolkit.layout.menus import CompletionsMenu, MultiColumnCompletionsMenu
+from prompt_toolkit.output import DummyOutput
 from rich.console import Console
 
 from stock_screener.application.context import SessionState
@@ -21,11 +26,13 @@ from stock_screener.cli.completion import (
     build_completion_context,
 )
 from stock_screener.cli.readers import (
+    COMMAND_PALETTE_STYLE,
     InteractiveCommandReader,
     PromptToolkitCommandReader,
     SafeBoundedHistory,
     SlashCommandCompleter,
     _command_key_bindings,
+    _position_completion_menu_above,
     create_interactive_command_reader,
 )
 from stock_screener.commands.dispatcher import create_command_registry
@@ -170,6 +177,7 @@ def test_remaining_contextual_surfaces_and_unknown_context() -> None:
     assert _values("/preset ") == ("list", "save", "load", "show", "delete")
     assert _values("/settings ") == ("get", "set", "reset")
     assert _values("/columns ") == ("add", "remove", "reset")
+    assert _values("/apikey ") == ("set", "remove", "test")
     assert _values("/home ") == ()
 
 
@@ -313,6 +321,37 @@ def test_palette_key_bindings_cover_completion_and_history_navigation() -> None:
     for binding in bindings[2:]:
         binding.handler(event)
     assert calls == ["apply:chosen", "apply:chosen", "complete-up", "complete-down"]
+
+
+def test_palette_is_anchored_above_left_with_black_and_white_style() -> None:
+    session: PromptSession[str] = PromptSession(
+        input=DummyInput(),
+        output=DummyOutput(),
+    )
+    _position_completion_menu_above(session)
+    stack = [session.layout.container]
+    top_menus: list[CompletionsMenu] = []
+    while stack:
+        container = stack.pop()
+        if isinstance(container, FloatContainer):
+            assert not any(
+                isinstance(
+                    item.content,
+                    (CompletionsMenu, MultiColumnCompletionsMenu),
+                )
+                for item in container.floats
+            )
+            assert isinstance(container.content, HSplit)
+            first = container.content.children[0]
+            assert isinstance(first, ConditionalContainer)
+            assert isinstance(first.content, CompletionsMenu)
+            top_menus.append(first.content)
+        stack.extend(container.get_children())
+
+    assert top_menus
+    rules = dict(COMMAND_PALETTE_STYLE.style_rules)
+    assert rules["completion-menu"] == "bg:#000000 #ffffff"
+    assert rules["completion-menu.completion.current"] == "bg:#303030 #ffffff bold"
 
 
 def test_reader_factory_falls_back_to_basic_input(

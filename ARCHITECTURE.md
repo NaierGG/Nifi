@@ -148,6 +148,17 @@ method. Candidates and descriptions are bounded and terminal-control sanitized. 
 Ctrl+Space, completion navigation, and history navigation are key bindings of the adapter and do
 not alter the parser or application state.
 
+The completion menu is a normal conditional layout row placed before the prompt row, rather than a
+cursor-relative float. This guarantees that suggestions render above the input and align to the
+left/full available width. Its explicit style is black with white text and a dark-gray selected
+row; failure anywhere in enhanced-reader construction still selects the basic reader.
+
+`/apikey set` is CLI orchestration over public provider descriptors and existing provider/
+credential services. It lists only registered descriptors with `requires_api_key=true`, collects a
+number through `CommandReader`, and then uses `read_secret`. Provider state is replaced only after
+credential storage succeeds; cancel/Ctrl+C retains the prior immutable state. No credential enters
+the menu, command arguments, completion snapshot, or renderer.
+
 `SessionState` contains selected provider, selected strategy, active filter expression, last result ID, sort, columns, and transient usage counters. State transitions return a new value. Persistent changes occur through explicit use cases and repositories.
 
 The filter boundary reserves this future expression shape:

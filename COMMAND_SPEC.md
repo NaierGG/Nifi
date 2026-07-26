@@ -382,7 +382,20 @@ Syntax:
 /apikey test
 ```
 
-Input: no provider/key arguments; the active provider is mandatory. `set` invokes a distinct non-echoing input method and sets or replaces that provider's key. Inline/trailing arguments are rejected before secret input. The OS keyring is preferred; if unavailable, the key is kept only in an explicitly labeled in-memory session store and is never written to a file. `remove` deletes the active provider key from keyring/session storage; `test` validates a retrieved key through the provider without retrying rejection. Output: only provider ID, `missing|stored-unverified|valid|rejected|not-required`, safe storage mode, and whether replacement occurred—never a fragment, length, hash, target name, or provider message. Errors: `E_PROVIDER_NOT_SELECTED`, `E_CREDENTIAL_NOT_REQUIRED`, `E_CREDENTIAL_MISSING`, `E_CREDENTIAL_INPUT`, `E_CREDENTIAL_STORE`, sanitized provider errors, or `E_COMMAND_PARSE`.
+Input: no provider/key arguments. `set` displays a numbered list built from registered providers
+whose descriptors require API keys; `0` or Ctrl+C cancels without changing provider/session state.
+After selection, `set` invokes the distinct non-echoing input method and sets or replaces that
+provider's key. The selected provider becomes active only after storage succeeds. Inline/trailing
+arguments are rejected before the menu or secret input. If no registered provider accepts a key,
+the existing selected/not-required state error is returned. The OS keyring is preferred; if
+unavailable, the key is kept only in an explicitly labeled in-memory session store and is never
+written to a file. `remove` and `test` continue to require an active provider; `remove` deletes its
+key and `test` validates a retrieved key without retrying rejection. Output contains only numbered
+public provider descriptors, provider ID, `missing|stored-unverified|valid|rejected|not-required`,
+safe storage mode, and whether replacement occurred—never a key fragment, length, hash, target
+name, or provider message. Errors: `E_PROVIDER_NOT_SELECTED`, `E_CREDENTIAL_NOT_REQUIRED`,
+`E_CREDENTIAL_MISSING`, `E_CREDENTIAL_INPUT`, `E_CREDENTIAL_STORE`, sanitized provider errors, or
+`E_COMMAND_PARSE`.
 
 ### `/usage`
 

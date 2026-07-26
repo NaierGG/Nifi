@@ -27,6 +27,7 @@ SETTING_SUBCOMMAND_NAMES = ("get", "set", "reset")
 DETAIL_SECTION_NAMES = ("market", "valuation", "financials", "technical", "risks")
 EXPORT_FORMAT_NAMES = ("csv", "json")
 SORT_DIRECTION_NAMES = ("asc", "desc")
+API_KEY_SUBCOMMAND_NAMES = ("set", "remove", "test")
 
 
 class CommandHandler(Protocol):
@@ -286,11 +287,17 @@ def _handle_apikey(arguments: tuple[str, ...], registry: CommandRegistry) -> Com
             "/apikey requires exactly set, remove, or test; never include a key."
         )
     subcommand = arguments[0].casefold()
-    actions = {
-        "set": CommandAction.API_KEY_SET,
-        "remove": CommandAction.API_KEY_REMOVE,
-        "test": CommandAction.API_KEY_TEST,
-    }
+    actions = dict(
+        zip(
+            API_KEY_SUBCOMMAND_NAMES,
+            (
+                CommandAction.API_KEY_SET,
+                CommandAction.API_KEY_REMOVE,
+                CommandAction.API_KEY_TEST,
+            ),
+            strict=True,
+        )
+    )
     action = actions.get(subcommand)
     if action is None:
         matches = get_close_matches(subcommand, actions, n=1, cutoff=0.5)
@@ -682,7 +689,7 @@ def create_command_registry() -> CommandRegistry:
             CommandDefinition(
                 name="apikey",
                 usage="/apikey <set|remove|test>",
-                description="Manage the active provider key through non-echoing input.",
+                description="Choose a provider and manage its key through non-echoing input.",
                 handler=_handle_apikey,
                 group="Provider and security",
             ),

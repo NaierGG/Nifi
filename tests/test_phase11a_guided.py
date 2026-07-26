@@ -466,6 +466,7 @@ def test_api_key_validation_failure_shows_contextual_actions(
         (
             "/provider select keyed",
             "/apikey set",
+            "1",
             "synthetic-rejected-key",
             "/apikey test",
             "/exit",
