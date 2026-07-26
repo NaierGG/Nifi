@@ -23,6 +23,32 @@ escaped-char := "\\\"" | "\\\\" | "\\n" | "\\t"
 - Destructive or secret-affecting actions prompt for confirmation unless `--yes` is explicitly supported. Those command confirmations use full `Yes` or `No` responses unless their command contract states otherwise. The startup Terms gate separately accepts `Yes`/`Y` and `No`/`N`, case-insensitive.
 - Success output contains a stable summary line. Errors contain `[CODE] message`, a suggested correction when possible, and no traceback unless a developer diagnostic mode is explicitly enabled.
 
+### 1.1 Interactive command palette
+
+The production interactive reader uses `prompt_toolkit` behind `CommandReader`; deterministic
+demo/test readers remain unchanged. `/` opens the registered command list with bounded
+descriptions. Up/Down navigate candidates while the palette is open and bounded in-memory command
+history otherwise. Tab completes, Enter selects a highlighted candidate, Escape closes the
+palette, and Ctrl+Space reopens it. Prefix and fuzzy matching never changes command parsing or
+execution semantics.
+
+Context comes only from a local immutable snapshot prepared before each command prompt:
+
+- `/scan` uses the strategy registry;
+- `/provider select` uses registered provider descriptors;
+- `/filter` uses its registered subcommands, `/filter add` uses the metric registry, and the next
+  token uses that metric's allowed operators;
+- `/detail` uses tickers in the current immutable result;
+- `/preset load|show|delete` uses locally stored preset names;
+- `/settings set` uses the preference allow-list and validator vocabulary;
+- `/save` uses `csv|json`;
+- `/sort` and `/columns add|remove` use canonical result fields.
+
+Typing never invokes a provider or external API. Candidate count, description length, command
+length, and in-memory history are bounded; candidate text is terminal-sanitized. No arbitrary path
+completion exists. `/apikey` commands are not retained in history and credentials remain exclusive
+to `read_secret`. Failure to initialize the enhanced reader falls back to the basic line reader.
+
 ## 2. State and common behavior
 
 The prompt displays the selected provider, strategy, active-filter count, and whether results exist, subject to width. Commands that require state fail without changing state:

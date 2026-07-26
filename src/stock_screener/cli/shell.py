@@ -23,9 +23,10 @@ from stock_screener.application.providers import ProviderService
 from stock_screener.application.results import ResultService
 from stock_screener.application.screening import ScreeningService
 from stock_screener.application.strategies import StrategyService
+from stock_screener.cli.completion import build_completion_context
 from stock_screener.cli.consent import ConsentFlow
 from stock_screener.cli.guided import GuidedFlow
-from stock_screener.cli.readers import CommandReader
+from stock_screener.cli.readers import CommandReader, CompletionAwareCommandReader
 from stock_screener.commands.dispatcher import CommandRegistry
 from stock_screener.commands.parser import parse_command
 from stock_screener.domain.errors import (
@@ -62,6 +63,7 @@ class TerminalShell:
         self._context = context
         self._registry = registry
         self._metric_registry = metric_registry
+        self._strategy_registry = strategy_registry
         self._filter_service = FilterService(metric_registry)
         self._strategy_service = StrategyService(strategy_registry, metric_registry)
         self._result_service = ResultService(metric_registry)
@@ -171,6 +173,18 @@ class TerminalShell:
 
         while not state.exit_requested:
             try:
+                if isinstance(reader, CompletionAwareCommandReader):
+                    reader.set_completion_context(
+                        build_completion_context(
+                            state=state,
+                            commands=self._registry,
+                            strategies=self._strategy_registry,
+                            providers=self._context.provider_registry,
+                            metrics=self._metric_registry,
+                            preferences=self._preference_service,
+                            presets=self._preset_service,
+                        )
+                    )
                 line = reader.read_command(terminal.prompt(self._dashboard_service.prompt(state)))
             except KeyboardInterrupt:
                 terminal.show_interrupted()

@@ -249,3 +249,13 @@ Release-blocking coverage includes:
 The complete suite remains branch-aware with an aggregate minimum of 90%. It is rerun under
 `ResourceWarning`-as-error, and the established Ruff, mypy, Bandit, detect-secrets, pip-audit, and
 dependency-consistency gates remain mandatory.
+
+## 11. Context-aware command palette test boundary
+
+The palette is tested independently from a real terminal by passing immutable completion snapshots
+to the completer. Coverage includes top-level `/` discovery, prefix and fuzzy matching,
+subcommands, registry-backed strategies/providers/metrics/operators, current-result tickers,
+settings/value and preset names, export formats, result fields, keyboard bindings, bounded history,
+API-key history exclusion, terminal-control sanitization, and basic-reader fallback. A shell test
+proves the snapshot is refreshed before the command prompt. No completion test contacts a provider
+or reads a real user directory.

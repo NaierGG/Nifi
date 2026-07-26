@@ -174,6 +174,18 @@ incompatible filters are identified before an expensive scan.
 
 Commands are entered inside the application and are never evaluated by CMD or PowerShell.
 
+The interactive terminal uses a `prompt_toolkit` command palette. Type `/` to see registered
+commands with short descriptions. Use Up/Down to navigate candidates or command history, Tab to
+complete, Enter to select a highlighted candidate, Escape to close the palette, and Ctrl+Space to
+reopen it. Prefix and fuzzy matching are supported. Suggestions become context-aware for
+strategies, registered providers, filter metrics and their valid operators, current-result
+tickers, saved presets, settings and values, export formats, and result fields.
+
+Completion metadata is a bounded local snapshot. No provider request is made while typing, no
+filesystem paths are completed, and command history is memory-only and bounded. `/apikey`
+commands are excluded from history; the key itself continues to use the separate non-echoing
+secret prompt. If the enhanced reader cannot initialize, Nifi falls back to the basic line reader.
+
 | Command | Purpose |
 |---|---|
 | `/help [command]` | List commands or show exact help for one command. |

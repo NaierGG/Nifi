@@ -16,7 +16,11 @@ from stock_screener.application.observability import (
     safe_traceback_summary,
 )
 from stock_screener.bootstrap import create_application_context
-from stock_screener.cli.readers import CommandReader, DemoCommandReader, InteractiveCommandReader
+from stock_screener.cli.readers import (
+    CommandReader,
+    DemoCommandReader,
+    create_interactive_command_reader,
+)
 from stock_screener.cli.shell import TerminalShell
 from stock_screener.commands.dispatcher import create_command_registry
 from stock_screener.domain.errors import InternalApplicationError
@@ -110,7 +114,7 @@ def main(
     elif arguments.demo:
         active_reader = DemoCommandReader(DEMO_COMMANDS)
     else:
-        active_reader = InteractiveCommandReader()
+        active_reader = create_interactive_command_reader()
     try:
         try:
             return shell.run(active_reader)

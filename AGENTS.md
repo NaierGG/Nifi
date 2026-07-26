@@ -2,10 +2,12 @@
 
 ## Project status and scope
 
-This repository contains Phase 0 contracts and implementation through Phase 11A: the Phase 10
-Windows-friendly MVP plus Guided/Advanced modes, bounded persisted preferences, the numbered
-`/start` workflow, `/home`, `/settings`, state-aware prompts, centralized metric-aware display
-formatting, contextual next actions, and exit confirmation. Before making changes, read
+This repository contains Phase 0 contracts and implementation through Phase 11A plus the authorized
+context-aware command-palette enhancement: the Phase 10 Windows-friendly MVP, Guided/Advanced
+modes, bounded persisted preferences, the numbered `/start` workflow, `/home`, `/settings`,
+state-aware prompts, centralized metric-aware display formatting, contextual next actions, exit
+confirmation, bounded in-memory command history, and registry-derived `prompt_toolkit`
+autocomplete. Before making changes, read
 `PROJECT_STATE.md`, `SPEC.md`, `ARCHITECTURE.md`, `COMMAND_SPEC.md`, `DATA_DICTIONARY.md`,
 `FMP_MAPPING.md`, `STRATEGY_DEFINITIONS.md`, `ANALYTICS_MODEL.md`, `SECURITY_MODEL.md`,
 `TEST_STRATEGY.md`, `SECURITY_REVIEW.md`, and `RELEASE_CHECKLIST.md`.
@@ -59,6 +61,12 @@ and existing services directly; never duplicate screening logic or synthesize ex
 strings. Preserve rollback on cancel/Ctrl+C/failure, validated compact prompt projections,
 display-only number formatting, at-most-five contextual actions, full-word exit confirmation, and
 Advanced command compatibility.
+
+The command-palette enhancement keeps `prompt_toolkit` behind `CommandReader`, refreshes a bounded
+local completion snapshot before each command prompt, and falls back to the basic reader when
+initialization fails. Preserve registry-derived command/strategy/provider/metric/setting/preset/
+result suggestions, no network activity while typing, terminal sanitization, candidate/history
+bounds, memory-only history, and structural exclusion of `/apikey` commands from history.
 
 ## Architectural guardrails
 

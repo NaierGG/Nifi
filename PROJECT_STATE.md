@@ -2,6 +2,77 @@
 
 ## Current phase
 
+**Context-aware slash-command autocomplete enhancement: Complete**
+
+Completion date: 2026-07-26
+
+The application remains version `1.1.0`; strategy, score, persistence, history, cache, and export
+schema versions are unchanged.
+
+### Delivered
+
+- Added `prompt_toolkit` as a direct runtime dependency behind the existing `CommandReader`
+  abstraction, with safe fallback to the original basic reader when initialization fails.
+- Added an immutable bounded completion snapshot derived from the existing command help, strategy,
+  provider, metric/operator, preference, preset, current-result, and result-field registries.
+  Typing performs no provider or external API call.
+- Added `/` discovery, prefix/fuzzy matching, context-aware subcommand/argument completion,
+  Up/Down navigation, Tab completion, Enter selection, Escape close, and Ctrl+Space reopen.
+- Added bounded process-memory command history with structural exclusion of `/apikey` commands.
+  API-key values remain exclusively in the existing non-echoing secret-input flow.
+- Added terminal-control sanitization and explicit bounds for history, candidates, and description
+  text. No arbitrary path completion, dynamic evaluation, shell execution, or schema migration was
+  introduced.
+- Added `src/stock_screener/cli/completion.py` and `tests/test_autocomplete.py`; updated
+  readers, shell composition, shared limits, preference value metadata, dependency metadata,
+  README, command contract, architecture, test strategy, agent guidance, and project state.
+
+### Verification
+
+- Focused autocomplete/readers suite: 18 tests passed.
+- Complete suite: 435 tests passed on Windows, CPython 3.12.13.
+- Branch-aware aggregate coverage: 90.91%.
+- Ruff formatting/lint and mypy strict checking passed.
+- ResourceWarning-as-error suite: 435 tests passed with no resource warning.
+- Bandit 1.9.4 reported no findings; the scoped detect-secrets 1.5.0 scan returned an empty
+  `results` object.
+- pip-audit 2.10.1 reported no known vulnerabilities; the unpublished local
+  `stock-screener-cli 1.1.0` package was correctly skipped. `pip check` reported no broken
+  requirements.
+- Editable installation rebuilt successfully with `prompt-toolkit 3.0.52`; both console and module
+  version entry points reported `1.1.0`. The deterministic offline demo completed successfully.
+
+Exact successful commands:
+
+```powershell
+.venv\Scripts\python.exe -m pip install --no-build-isolation -e .
+.venv\Scripts\python.exe -m ruff format .
+.venv\Scripts\python.exe -m ruff format --check .
+.venv\Scripts\python.exe -m ruff check .
+.venv\Scripts\python.exe -m mypy src tests
+.venv\Scripts\python.exe -m pytest -q
+.venv\Scripts\python.exe -W error::ResourceWarning -m pytest -q
+.venv\Scripts\python.exe -m bandit -q -r src -f txt
+.venv\Scripts\python.exe -m detect_secrets scan --all-files --exclude-files '(^|[\\/])(\.venv|\.git|\.mypy_cache|\.pytest_cache|\.ruff_cache|\.pip-audit-cache)([\\/]|$)' .
+$env:PYTHONUTF8='1'; .venv\Scripts\python.exe -m pip_audit --local --progress-spinner off --cache-dir .pip-audit-cache
+.venv\Scripts\python.exe -m pip check
+.venv\Scripts\stockscreener.exe --version
+.venv\Scripts\python.exe -m stock_screener --version
+.venv\Scripts\stockscreener.exe --demo
+```
+
+### Known limitations
+
+- History is intentionally process-memory-only and is not restored after restart.
+- Completion presents single-token command arguments only; it does not provide quoted-value,
+  filename/path, natural-language, or arbitrary custom-filter value completion.
+- `page_size` completion offers representative valid values while typed values from 5 through 100
+  remain accepted by the authoritative validator.
+- Full interactive keyboard behavior still needs a broader manual accessibility matrix across
+  Windows 10/11 CMD, Windows PowerShell, PowerShell, redirected streams, and non-UTF-8 code pages.
+
+## Phase 11A record (historical)
+
 **Phase 11A: Complete**
 
 Completion date: 2026-07-23
@@ -104,8 +175,9 @@ $env:PYTHONUTF8='1'; .venv\Scripts\python.exe -m pip_audit --local --progress-sp
 
 - Guided Custom intentionally loads the current user filters; numbered custom-filter editing is
   deferred.
-- Guided text is English only. Korean/English localization, autocomplete, interactive command
-  history, and first-run usability studies are not implemented.
+- Guided text is English only. Korean/English localization and first-run usability studies are not
+  implemented. Command-palette autocomplete and process-memory history were added by the later
+  authorized enhancement recorded above.
 - No live FMP account or native Windows Credential Manager mutation was used in this phase;
   credential flows remain synthetic/mocked except for existing platform abstraction tests.
 - Preferences are non-secret local JSON and are not encrypted. Same-user processes, administrators,
@@ -117,9 +189,9 @@ $env:PYTHONUTF8='1'; .venv\Scripts\python.exe -m pip_audit --local --progress-sp
 
 ## Recommended Phase 11B
 
-If explicitly authorized, focus on Korean/English localization, terminal autocomplete, command
-history, richer guided Custom-filter editing, and structured first-run usability testing. Do not
-begin Phase 11B without user authorization.
+If explicitly authorized, focus on Korean/English localization, richer guided Custom-filter
+editing, persistent non-secret command-history policy, and structured first-run usability testing.
+Do not begin Phase 11B without user authorization.
 
 ## Phase 10 record (historical)
 

@@ -119,6 +119,18 @@ class PreferenceService:
         return str(value)
 
     @staticmethod
+    def allowed_values(name: PreferenceName) -> tuple[str, ...]:
+        """Return the same canonical value vocabulary used by validation."""
+
+        if name is PreferenceName.INTERACTION_MODE:
+            return tuple(item.value for item in InteractionMode)
+        if name is PreferenceName.NUMBER_FORMAT:
+            return tuple(item.value for item in NumberFormat)
+        if name in {PreferenceName.CONFIRM_EXIT, PreferenceName.SHOW_NEXT_ACTIONS}:
+            return ("yes", "no")
+        return ("5", "10", "20", "50", "100")
+
+    @staticmethod
     def _parse_value(name: PreferenceName, raw_value: str) -> object:
         normalized = raw_value.strip().casefold()
         if name is PreferenceName.INTERACTION_MODE:

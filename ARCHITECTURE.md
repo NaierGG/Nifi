@@ -43,7 +43,8 @@ src/stock_screener/
   bootstrap.py                # dependency construction; no business rules
   cli/
     shell.py                  # interactive loop, state replacement, cancellation
-    readers.py                # interactive and deterministic input adapters
+    readers.py                # prompt_toolkit/basic/deterministic input adapters
+    completion.py             # bounded registry/state completion projections
     consent.py                # Terms gate
     guided.py                 # numbered provider/strategy/review/post-run orchestration
   commands/
@@ -131,6 +132,21 @@ export adapters. Demo mode injects memory repositories and does not write user d
 ## 4. Interactive command architecture
 
 The shell reads a complete line, lexer converts it to tokens without invoking a system shell, parser produces a typed command DTO, and dispatcher invokes exactly one application use case. The use case returns a typed response model that a renderer displays. Parse errors never reach the application layer.
+
+Before each normal command prompt, the shell projects registered command help, strategies,
+providers, canonical metrics/operators, preference vocabulary, local preset names, current-result
+tickers, and result fields into an immutable bounded `CompletionContext`. The `prompt_toolkit`
+adapter consults only this snapshot while typing; it performs no provider/network call and offers
+no filesystem completion. The same command metadata drives `/help`, dispatch, typo suggestions,
+and top-level completion, while metric/operator completion reads the authoritative metric
+registry. Reader initialization is isolated behind `CommandReader` and falls back to the original
+basic input adapter.
+
+Interactive history is bounded and process-memory-only. Credential commands are structurally
+excluded, and API-key values still enter only through the separate non-echoing `read_secret`
+method. Candidates and descriptions are bounded and terminal-control sanitized. Tab/Enter/Escape,
+Ctrl+Space, completion navigation, and history navigation are key bindings of the adapter and do
+not alter the parser or application state.
 
 `SessionState` contains selected provider, selected strategy, active filter expression, last result ID, sort, columns, and transient usage counters. State transitions return a new value. Persistent changes occur through explicit use cases and repositories.
 

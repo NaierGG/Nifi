@@ -2,9 +2,31 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections import deque
+from collections.abc import Iterable, Iterator, Sequence
+from difflib import SequenceMatcher
 from getpass import getpass
-from typing import Protocol
+from typing import Protocol, runtime_checkable
+
+from prompt_toolkit import PromptSession
+from prompt_toolkit.buffer import Buffer
+from prompt_toolkit.completion import CompleteEvent, Completer, Completion
+from prompt_toolkit.document import Document
+from prompt_toolkit.history import History
+from prompt_toolkit.key_binding import KeyBindings
+from prompt_toolkit.key_binding.key_processor import KeyPressEvent
+
+from stock_screener.cli.completion import (
+    CompletionCandidate,
+    CompletionContext,
+    candidates_for,
+)
+from stock_screener.domain.limits import (
+    MAX_COMMAND_HISTORY,
+    MAX_COMMAND_LENGTH,
+    MAX_COMPLETION_CANDIDATES,
+)
+from stock_screener.domain.text import sanitize_untrusted_text
 
 
 class CommandReader(Protocol):
@@ -15,6 +37,14 @@ class CommandReader(Protocol):
 
     def read_secret(self, prompt: str) -> str:
         """Read sensitive input without echo where the terminal supports it."""
+
+
+@runtime_checkable
+class CompletionAwareCommandReader(Protocol):
+    """Optional extension implemented by readers with dynamic completion."""
+
+    def set_completion_context(self, context: CompletionContext) -> None:
+        """Replace the immutable metadata used for the next command prompt."""
 
 
 class InteractiveCommandReader:
@@ -29,6 +59,106 @@ class InteractiveCommandReader:
         """Read a key with the standard terminal non-echoing primitive."""
 
         return getpass(prompt)
+
+
+class SafeBoundedHistory(History):
+    """In-memory command history that excludes credential commands."""
+
+    def __init__(self, limit: int = MAX_COMMAND_HISTORY) -> None:
+        super().__init__()
+        self._limit = limit
+        self._entries: deque[str] = deque(maxlen=limit)
+
+    def load_history_strings(self) -> Iterable[str]:
+        """Yield newest entries first as required by prompt_toolkit."""
+
+        yield from reversed(self._entries)
+
+    def store_string(self, string: str) -> None:
+        """Store a bounded safe command, excluding the API-key surface."""
+
+        safe = sanitize_untrusted_text(string).strip()
+        if not safe or len(safe) > MAX_COMMAND_LENGTH or safe.casefold().startswith("/apikey"):
+            return
+        self._entries.append(safe)
+
+    def append_string(self, string: str) -> None:
+        """Add an accepted value to both bounded prompt and test-visible history."""
+
+        safe = sanitize_untrusted_text(string).strip()
+        if not safe or len(safe) > MAX_COMMAND_LENGTH or safe.casefold().startswith("/apikey"):
+            return
+        self._entries.append(safe)
+        self._loaded_strings.insert(0, safe)
+        del self._loaded_strings[self._limit :]
+
+    def entries(self) -> tuple[str, ...]:
+        """Return entries in oldest-to-newest order for deterministic tests."""
+
+        return tuple(self._entries)
+
+
+class SlashCommandCompleter(Completer):
+    """Complete commands from a prebuilt local metadata snapshot."""
+
+    def __init__(self, context: CompletionContext | None = None) -> None:
+        self.context = context or CompletionContext()
+
+    def get_completions(
+        self,
+        document: Document,
+        complete_event: CompleteEvent,
+    ) -> Iterator[Completion]:
+        """Yield bounded prefix and fuzzy matches for the current token."""
+
+        del complete_event
+        text = sanitize_untrusted_text(document.text_before_cursor)[:MAX_COMMAND_LENGTH]
+        prefix = "" if text.endswith(tuple(" \t")) else text.split()[-1] if text.split() else ""
+        ranked = _rank_candidates(prefix, candidates_for(text, self.context))
+        for candidate in ranked[:MAX_COMPLETION_CANDIDATES]:
+            yield Completion(
+                candidate.value,
+                start_position=-len(prefix),
+                display_meta=candidate.description,
+            )
+
+
+class PromptToolkitCommandReader:
+    """Interactive command palette backed by prompt_toolkit."""
+
+    def __init__(self, *, history: SafeBoundedHistory | None = None) -> None:
+        self._history = history or SafeBoundedHistory()
+        self._completer = SlashCommandCompleter()
+        self._session: PromptSession[str] = PromptSession(
+            completer=self._completer,
+            complete_while_typing=True,
+            history=self._history,
+            key_bindings=_command_key_bindings(),
+        )
+
+    def set_completion_context(self, context: CompletionContext) -> None:
+        """Replace completion metadata without external calls while typing."""
+
+        self._completer.context = context
+
+    def read_command(self, prompt: str) -> str:
+        """Read a command with palette completion and in-memory history."""
+
+        return sanitize_untrusted_text(self._session.prompt(prompt))
+
+    def read_secret(self, prompt: str) -> str:
+        """Keep credentials in the existing independent non-echoing flow."""
+
+        return getpass(prompt)
+
+
+def create_interactive_command_reader() -> CommandReader:
+    """Create the enhanced reader, falling back if initialization is unavailable."""
+
+    try:
+        return PromptToolkitCommandReader()
+    except Exception:
+        return InteractiveCommandReader()
 
 
 class DemoCommandReader:
@@ -53,3 +183,83 @@ class DemoCommandReader:
 
         del prompt
         raise EOFError
+
+
+def _rank_candidates(
+    prefix: str,
+    candidates: tuple[CompletionCandidate, ...],
+) -> tuple[CompletionCandidate, ...]:
+    normalized = prefix.casefold()
+    ranked: list[tuple[int, int, CompletionCandidate]] = []
+    for index, candidate in enumerate(candidates):
+        value = candidate.value.casefold()
+        if not normalized or value.startswith(normalized):
+            score = 0
+        elif normalized in value:
+            score = 100 + value.index(normalized)
+        elif _is_subsequence(normalized, value):
+            score = 200 + len(value) - len(normalized)
+        else:
+            similarity = SequenceMatcher(None, normalized, value).ratio()
+            if similarity < 0.45:
+                continue
+            score = 1_000 - int(similarity * 100)
+        ranked.append((score, index, candidate))
+    ranked.sort(key=lambda item: (item[0], item[1]))
+    return tuple(item[2] for item in ranked)
+
+
+def _is_subsequence(needle: str, haystack: str) -> bool:
+    if not needle:
+        return True
+    iterator = iter(haystack)
+    return all(character in iterator for character in needle)
+
+
+def _command_key_bindings() -> KeyBindings:
+    bindings = KeyBindings()
+
+    @bindings.add("c-space")
+    def reopen(event: KeyPressEvent) -> None:
+        event.current_buffer.start_completion(select_first=False)
+
+    @bindings.add("escape")
+    def close(event: KeyPressEvent) -> None:
+        event.current_buffer.cancel_completion()
+
+    @bindings.add("tab")
+    def complete(event: KeyPressEvent) -> None:
+        buffer: Buffer = event.current_buffer
+        if buffer.complete_state is None:
+            buffer.start_completion(select_first=True)
+        elif buffer.complete_state.current_completion is not None:
+            buffer.apply_completion(buffer.complete_state.current_completion)
+
+    @bindings.add("enter")
+    def select_or_accept(event: KeyPressEvent) -> None:
+        buffer: Buffer = event.current_buffer
+        if (
+            buffer.complete_state is not None
+            and buffer.complete_state.current_completion is not None
+        ):
+            buffer.apply_completion(buffer.complete_state.current_completion)
+        else:
+            buffer.validate_and_handle()
+
+    @bindings.add("up")
+    def up(event: KeyPressEvent) -> None:
+        buffer: Buffer = event.current_buffer
+        if buffer.complete_state is not None:
+            buffer.complete_previous()
+        else:
+            buffer.history_backward()
+
+    @bindings.add("down")
+    def down(event: KeyPressEvent) -> None:
+        buffer: Buffer = event.current_buffer
+        if buffer.complete_state is not None:
+            buffer.complete_next()
+        else:
+            buffer.history_forward()
+
+    return bindings

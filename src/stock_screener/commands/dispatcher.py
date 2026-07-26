@@ -19,6 +19,15 @@ from stock_screener.domain.errors import CommandParseError, HelpTopicError, Unkn
 from stock_screener.domain.limits import MAX_RESULT_LIMIT, MAX_TICKER_LENGTH
 from stock_screener.domain.screening import MissingDataPolicy
 
+FILTER_SUBCOMMAND_NAMES = ("add", "edit", "remove", "reset")
+PROVIDER_SUBCOMMAND_NAMES = ("list", "select", "capabilities", "probe")
+PRESET_SUBCOMMAND_NAMES = ("list", "save", "load", "show", "delete")
+COLUMN_SUBCOMMAND_NAMES = ("add", "remove", "reset")
+SETTING_SUBCOMMAND_NAMES = ("get", "set", "reset")
+DETAIL_SECTION_NAMES = ("market", "valuation", "financials", "technical", "risks")
+EXPORT_FORMAT_NAMES = ("csv", "json")
+SORT_DIRECTION_NAMES = ("asc", "desc")
+
 
 class CommandHandler(Protocol):
     """Handler contract used by immutable command definitions."""
@@ -209,7 +218,7 @@ def _handle_filter(arguments: tuple[str, ...], registry: CommandRegistry) -> Com
         if remaining:
             raise CommandParseError("/filter reset does not accept arguments in the MVP.")
         return CommandOutcome(action=CommandAction.FILTER_RESET)
-    matches = get_close_matches(subcommand, ("add", "edit", "remove", "reset"), n=1, cutoff=0.5)
+    matches = get_close_matches(subcommand, FILTER_SUBCOMMAND_NAMES, n=1, cutoff=0.5)
     suggestion = f" Did you mean /filter {matches[0]}?" if matches else ""
     raise CommandParseError(f"Unknown /filter subcommand.{suggestion}")
 
@@ -262,7 +271,7 @@ def _handle_provider(arguments: tuple[str, ...], registry: CommandRegistry) -> C
         )
     matches = get_close_matches(
         subcommand,
-        ("list", "select", "capabilities", "probe"),
+        PROVIDER_SUBCOMMAND_NAMES,
         n=1,
         cutoff=0.5,
     )
@@ -390,7 +399,7 @@ def _handle_previous(arguments: tuple[str, ...], registry: CommandRegistry) -> C
 
 def _handle_sort(arguments: tuple[str, ...], registry: CommandRegistry) -> CommandOutcome:
     del registry
-    if len(arguments) != 2 or arguments[1].casefold() not in {"asc", "desc"}:
+    if len(arguments) != 2 or arguments[1].casefold() not in SORT_DIRECTION_NAMES:
         raise CommandParseError("Use /sort <field> <asc|desc>.")
     return CommandOutcome(
         action=CommandAction.SORT_RESULTS,
@@ -405,7 +414,7 @@ def _handle_columns(arguments: tuple[str, ...], registry: CommandRegistry) -> Co
         return CommandOutcome(action=CommandAction.SHOW_COLUMNS)
     subcommand = arguments[0].casefold()
     remaining = arguments[1:]
-    if subcommand in {"add", "remove"} and len(remaining) == 1:
+    if subcommand in COLUMN_SUBCOMMAND_NAMES[:2] and len(remaining) == 1:
         return CommandOutcome(
             action=(
                 CommandAction.COLUMN_ADD if subcommand == "add" else CommandAction.COLUMN_REMOVE
@@ -427,13 +436,7 @@ def _handle_detail(arguments: tuple[str, ...], registry: CommandRegistry) -> Com
     if len(ticker) > MAX_TICKER_LENGTH or re.fullmatch(r"[A-Z0-9][A-Z0-9.\-]*", ticker) is None:
         raise CommandParseError("/detail requires a valid ticker symbol.")
     section = arguments[1].casefold() if len(arguments) == 2 else None
-    if section is not None and section not in {
-        "market",
-        "valuation",
-        "financials",
-        "technical",
-        "risks",
-    }:
+    if section is not None and section not in DETAIL_SECTION_NAMES:
         raise CommandParseError("Unknown detail section.")
     return CommandOutcome(
         action=CommandAction.SHOW_DETAIL,
@@ -450,7 +453,7 @@ def _handle_preset(arguments: tuple[str, ...], registry: CommandRegistry) -> Com
     remaining = arguments[1:]
     if subcommand == "list" and not remaining:
         return CommandOutcome(action=CommandAction.PRESET, preset_action="list")
-    if subcommand in {"save", "load", "show", "delete"} and len(remaining) == 1:
+    if subcommand in PRESET_SUBCOMMAND_NAMES[1:] and len(remaining) == 1:
         return CommandOutcome(
             action=CommandAction.PRESET,
             preset_action=subcommand,
@@ -482,7 +485,7 @@ def _handle_history(arguments: tuple[str, ...], registry: CommandRegistry) -> Co
 
 def _handle_save(arguments: tuple[str, ...], registry: CommandRegistry) -> CommandOutcome:
     del registry
-    if not 1 <= len(arguments) <= 2 or arguments[0].casefold() not in {"csv", "json"}:
+    if not 1 <= len(arguments) <= 2 or arguments[0].casefold() not in EXPORT_FORMAT_NAMES:
         raise CommandParseError("Use /save <csv|json> [safe-name].")
     return CommandOutcome(
         action=CommandAction.SAVE_EXPORT,
