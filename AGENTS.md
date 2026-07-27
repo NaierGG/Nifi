@@ -30,6 +30,11 @@ on credential set/remove/test, forced refresh for explicit capability inspection
 that no credential material enters cache keys or values. Provider HTTP clients ignore ambient
 proxy variables until a reviewed enterprise proxy/custom-CA policy exists.
 
+FMP universe capability discovery probes the official `stock-list` route first and the official
+`company-screener` route as an account-compatible fallback. Preserve entitlement-aware fallback,
+the bounded active/non-ETF/non-fund fallback universe, canonical identity mapping, one logical
+normalized cache identity, and explicit unavailability when neither route is permitted.
+
 Phase 6 freezes strategy behavior in `STRATEGY_DEFINITIONS.md` and immutable strategy/request versions. Preserve capability preflight before universe acquisition, identity then cheap-market filtering before expensive enrichment, batches of at most 250 symbols, history-derived indicator versioning, candidate audit dispositions, exact-Decimal 0–100 scoring without missing-weight renormalization, deterministic ties, and independent warnings. `exclude` is the default missing policy; `include` ranks warned unknowns; `show` returns them as unranked review rows. Built-in strategy replacement requires confirmation when active filters exist, while Custom retains user filters and remains unscored.
 
 Phase 7 freezes analytics details in `ANALYTICS_MODEL.md`. Preserve adjusted-history validation,

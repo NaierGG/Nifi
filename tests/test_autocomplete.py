@@ -258,17 +258,16 @@ def test_prompt_reader_uses_context_sanitizes_commands_and_hides_secrets(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     class FakeSession:
-        def prompt(self, prompt: str) -> str:
+        def prompt(self, prompt: str, **kwargs: object) -> str:
+            if kwargs.get("is_password") is True:
+                assert prompt == "Secret: "
+                return "hidden-value"
             assert prompt == "NIFI> "
             return "/home\x1b"
 
     monkeypatch.setattr(
         "stock_screener.cli.readers.PromptSession",
         lambda **kwargs: FakeSession(),
-    )
-    monkeypatch.setattr(
-        "stock_screener.cli.readers.getpass",
-        lambda prompt: "hidden-value" if prompt == "Secret: " else "",
     )
     reader = PromptToolkitCommandReader()
     reader.set_completion_context(_context())
@@ -286,7 +285,8 @@ def test_numbered_choices_use_a_separate_non_history_prompt_session(
         def __init__(self, **kwargs: object) -> None:
             created.append(kwargs)
 
-        def prompt(self, prompt: str) -> str:
+        def prompt(self, prompt: str, **kwargs: object) -> str:
+            del kwargs
             assert prompt == "Select: "
             return "1"
 
@@ -298,7 +298,59 @@ def test_numbered_choices_use_a_separate_non_history_prompt_session(
     assert reader.read_choice("Select: ") == "1"
     assert created[0]["history"] is history
     assert "history" not in created[1]
+    assert "history" not in created[2]
     assert history.entries() == ()
+
+
+def test_prompt_reader_masks_secret_and_does_not_store_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    prompt_calls: list[tuple[str, dict[str, object]]] = []
+
+    class FakeSession:
+        def __init__(self, **kwargs: object) -> None:
+            del kwargs
+
+        def prompt(self, prompt: str, **kwargs: object) -> str:
+            prompt_calls.append((prompt, kwargs))
+            return "synthetic-secret"
+
+    history = SafeBoundedHistory()
+    monkeypatch.setattr("stock_screener.cli.readers.PromptSession", FakeSession)
+    reader = PromptToolkitCommandReader(history=history)
+
+    assert reader.read_secret("API key (input hidden): ") == "synthetic-secret"
+    assert prompt_calls == [
+        ("API key (input hidden): ", {"is_password": True}),
+    ]
+    assert history.entries() == ()
+
+
+def test_prompt_reader_secret_runtime_failure_uses_secure_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    created = 0
+
+    class FakeSession:
+        def __init__(self, **kwargs: object) -> None:
+            nonlocal created
+            del kwargs
+            self.index = created
+            created += 1
+
+        def prompt(self, prompt: str, **kwargs: object) -> str:
+            del prompt, kwargs
+            if self.index == 2:
+                raise RuntimeError("synthetic prompt failure")
+            return ""
+
+    monkeypatch.setattr("stock_screener.cli.readers.PromptSession", FakeSession)
+    monkeypatch.setattr(
+        "stock_screener.cli.readers.getpass",
+        lambda prompt: "fallback-secret" if prompt == "Secret: " else "",
+    )
+
+    assert PromptToolkitCommandReader().read_secret("Secret: ") == "fallback-secret"
 
 
 def test_palette_key_bindings_cover_completion_and_history_navigation() -> None:

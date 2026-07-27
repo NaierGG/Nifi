@@ -166,6 +166,11 @@ the operating-system keyring/Windows Credential Manager. If a secure keyring is 
 application offers only a clearly labeled in-memory session fallback; it never silently writes
 plaintext.
 
+In the enhanced terminal, API-key entry uses a dedicated password prompt: typed or pasted
+characters appear only as masking marks, never as the key itself. Press Enter after pasting. This
+secret prompt has no completion and no history; if it cannot initialize, Nifi falls back to the
+standard terminal `getpass` implementation.
+
 Keys, authorization headers, full URLs, provider bodies, raw command text, and result rows are
 excluded from allow-listed rotating diagnostics. Central redaction runs before terminal, history,
 export, and log sinks. Python and the operating system cannot guarantee protection against an
@@ -416,8 +421,12 @@ history. New adapters remain read-only and cannot introduce trading or brokerage
 
 - FMP access, quotas, delayed/real-time status, universe size, history depth, and licensed export/
   cache rights depend on the user's account and provider terms.
-- The FMP `stock-list` feed is provider-defined and global. Nifi does not claim that it is a
-  complete U.S. common-stock universe; FMP runs show a prominent universe warning.
+- FMP universe access is account-dependent. Nifi prefers the official `stock-list` route and
+  automatically uses the official `company-screener` route as a bounded active-equity fallback
+  when the former is not included in a valid account. Neither provider-defined route is claimed to
+  be a complete U.S. common-stock universe; FMP runs show a prominent universe warning. If both
+  routes are unavailable, use Demo or review the FMP account plan rather than expecting fabricated
+  data.
 - No live FMP account is exercised by the automated release suite; provider schemas and
   entitlements can change.
 - Strategy thresholds, scores, and warnings are transparent deterministic research heuristics,

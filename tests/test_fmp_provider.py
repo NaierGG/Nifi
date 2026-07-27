@@ -348,6 +348,7 @@ def test_capability_discovery_reports_subscription_gaps_without_fabrication() ->
     api = FixtureApi()
     for endpoint in (
         "stock-list",
+        "company-screener",
         "quote",
         "ratios-ttm",
         "key-metrics-ttm",
@@ -368,6 +369,33 @@ def test_capability_discovery_reports_subscription_gaps_without_fabrication() ->
         limitation.reason is CapabilityLimitationReason.SUBSCRIPTION
         for limitation in capabilities.limitations
     )
+    adapter.close()
+
+
+def test_company_screener_is_used_when_stock_list_is_not_in_account_plan() -> None:
+    api = FixtureApi()
+    api.status_by_endpoint["stock-list"] = 403
+    adapter = provider(api)
+
+    capabilities = adapter.discover_capabilities(credential())
+    page = adapter.security_universe(ProviderUniverseRequest(limit=10), credential())
+
+    assert ProviderFeature.SECURITY_UNIVERSE in capabilities.features
+    assert capabilities.universes == ("listed-stocks",)
+    assert page.securities[0].symbol == "AAPL"
+    assert not any(
+        limitation.feature is ProviderFeature.SECURITY_UNIVERSE
+        and limitation.reason is CapabilityLimitationReason.SUBSCRIPTION
+        for limitation in capabilities.limitations
+    )
+    screener_requests = [
+        request for request in api.requests if request.url.path.endswith("company-screener")
+    ]
+    assert len(screener_requests) == 2
+    assert screener_requests[0].url.params["limit"] == "1"
+    assert screener_requests[1].url.params["limit"] == "10000"
+    assert screener_requests[1].url.params["isActivelyTrading"] == "true"
+    assert sum(request.url.path.endswith("stock-list") for request in api.requests) == 1
     adapter.close()
 
 

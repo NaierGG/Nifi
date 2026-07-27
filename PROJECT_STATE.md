@@ -11,6 +11,12 @@ persistence, history, cache, preset, or export schema changed.
 
 ### Delivered
 
+- Fixed an account-entitlement false negative in FMP universe discovery. The adapter now probes
+  official `stock-list` first, falls back to official `company-screener` when a valid account
+  cannot access that route, remembers the selected route in process, and enables strategies when
+  either route supplies `security_universe`. The fallback is bounded to 10,000 active, non-ETF,
+  non-fund rows and retains the existing canonical mapping/cache schema. If both endpoints reject
+  the account, the capability remains unavailable rather than fabricating data.
 - Replaced the one-time Guided welcome branch with a persistent numbered Guided Home. Returning
   Guided users can start a screen, browse current results, open a selected ticker, enter Advanced
   mode, or exit without slash commands.
@@ -25,8 +31,10 @@ persistence, history, cache, preset, or export schema changed.
 - Removed the Guided default table's canonical implementation-field column and corrected
   human-readable `between` condition grammar. Renamed the result leader to “First result” to avoid
   recommendation-like wording.
-- Separated transient menu, consent, and confirmation input from slash-command history while
-  retaining the independent hidden secret-input path.
+- Separated transient menu, consent, and confirmation input from slash-command history. The
+  enhanced reader now uses a dedicated `prompt_toolkit` password session for API keys, so Windows
+  focus remains reliable and masked placeholders provide input feedback without revealing the key;
+  standard-library `getpass` remains the secure runtime fallback.
 - Replaced the autocomplete menu content with a dedicated full-width control. The non-floating
   palette remains above the prompt; black/white normal rows and the selected highlight now pad to
   the terminal's full available width.
@@ -37,9 +45,9 @@ persistence, history, cache, preset, or export schema changed.
 
 ### Verification
 
-- Complete suite: 451 tests passed on Windows, CPython 3.12.13.
-- Branch-aware aggregate coverage: 90.26%, above the required 90%.
-- ResourceWarning-as-error suite: 451 tests passed with no resource warning.
+- Complete suite: 454 tests passed on Windows, CPython 3.12.13.
+- Branch-aware aggregate coverage: 90.27%, above the required 90%.
+- ResourceWarning-as-error suite: 454 tests passed with no resource warning.
 - Ruff formatting/lint and mypy checking passed for 130 source/test files.
 - Bandit reported no findings after removal of the one low-severity assertion finding.
 - Scoped detect-secrets returned an empty `results` object.
@@ -71,7 +79,9 @@ The 80-column manual verification used `main(["--demo"])` with an injected Rich
 ### Known limitations
 
 - No real FMP key/account was used. Key sequencing, rejection, fallback, and capability gating are
-  proven with synthetic providers; licensed-plan behavior remains provider/account dependent.
+  proven with synthetic providers. The `stock-list`-denied/`company-screener`-allowed account path
+  is covered with sanitized HTTP fixtures, but licensed-plan behavior remains provider/account
+  dependent.
 - The scan-start card makes blocking work visible, but the provider/screening ports do not yet
   expose trustworthy per-stage or percentage progress events.
 - A credential successfully stored during setup remains in the secure credential store if the user

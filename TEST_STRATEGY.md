@@ -204,6 +204,9 @@ Tests must not assume POSIX signals, permissions, separators, home paths, atomic
 - Decimal contexts, sort locale, timezone, and encoding are explicit.
 - Network is denied in unit/contract/integration suites except opt-in live smoke.
 - Phase 5 FMP and HTTP tests use HTTPX `MockTransport` plus minimized sanitized synthetic fixtures to assert endpoint mapping, percentage/ratio normalization, timestamps/fiscal periods/currencies, pagination, safe prefilters, batching fallback, cache reuse, partial results, subscription gaps, timeouts, retry/response-size bounds, authentication non-retry, rate-limit translation, redirects, and secret redaction without live network access. Request-budget regressions assert that a successful quote-only batch does not perform profile N+1 calls, capability discovery honors its credential-generation/TTL cache, and hostile ambient SOCKS proxy variables cannot break client construction.
+- FMP account-capability regressions deny `stock-list` while allowing `company-screener`, assert
+  that `security_universe` remains available, verify the bounded active-equity runtime request, and
+  separately deny both routes to preserve an honest subscription limitation.
 - A manual FMP integration smoke is opt-in only: select `fmp`, enter the key through `/apikey set`, then run `/provider probe <symbol>`. It is excluded from the automated suite and must never record a credential or licensed response.
 - Temporary paths are isolated and cleaned; failed tests preserve a sanitized artifact path when useful.
 
@@ -261,6 +264,9 @@ settings/value and preset names, export formats, result fields, keyboard binding
 API-key history exclusion, terminal-control sanitization, and basic-reader fallback. A shell test
 proves the snapshot is refreshed before the command prompt. No completion test contacts a provider
 or reads a real user directory.
+
+Reader coverage separately proves password-mode invocation, absence of secret history, and secure
+`getpass` fallback when the enhanced password session fails at runtime.
 
 The layout test asserts that cursor-relative completion floats are removed, the conditional menu is
 the row above the prompt, its window extends to full available width, and

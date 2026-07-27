@@ -148,6 +148,11 @@ method. Candidates and descriptions are bounded and terminal-control sanitized. 
 Ctrl+Space, completion navigation, and history navigation are key bindings of the adapter and do
 not alter the parser or application state.
 
+The enhanced reader owns three isolated prompt sessions: bounded slash-command history/completion,
+non-history menu/confirmation input, and non-history password input. The password session uses
+`prompt_toolkit` masking so Windows terminal focus stays within one input stack; it never exposes
+the secret value. A runtime failure falls back to standard-library `getpass`, not visible input.
+
 The completion menu is a normal conditional layout row placed before the prompt row, rather than a
 cursor-relative float. A dedicated completion control pads every normal and selected row to the
 layout width, so the black/white palette and dark-gray selection occupy the full terminal width
@@ -235,6 +240,13 @@ MarketDataProvider
 Calls are read-only and return canonical observations plus structured diagnostics. The demo implements the port without network or credentials. The FMP adapter owns its header authentication, DTOs, stable endpoint names, field aliases, pagination/batching, timestamp and fiscal interpretation, and error translation. No FMP name or DTO crosses into application services, filters, or the engine. `FMP_MAPPING.md` is the versioned mapping review record.
 
 At selection and during local filter edits, the provider service uses static implemented capabilities without network I/O. Explicit `/provider capabilities` and `/run` use the securely retrieved credential to discover current account access. Account discovery is cached for five minutes in process, keyed by provider ID plus an opaque credential generation; set/remove/test invalidates it, explicit capability inspection forces refresh, and no credential material enters the cache. `/run` freezes that report once and validates required strategy features and enabled-filter metrics before universe acquisition. History-derived technical fields are compatible when historical-price and technical-input features are available. Hard gaps raise `E_CAPABILITY_METRIC`; independent provider gaps remain partial diagnostics.
+
+For FMP, `security_universe` is an adapter capability rather than a single-endpoint assumption.
+Discovery probes the official `stock-list` route first and, when that route is not included in a
+valid account, the official `company-screener` route. A successful fallback supplies a bounded
+active, non-ETF, non-fund provider-defined universe through the same canonical port and cache
+identity. If both routes are inaccessible, preflight keeps the capability unavailable and blocks
+dependent strategies without fabricating records.
 
 ## 7. Screening pipeline
 

@@ -184,6 +184,11 @@ class PromptToolkitCommandReader:
             reserve_space_for_menu=0,
             include_default_pygments_style=False,
         )
+        self._secret_session: PromptSession[str] = PromptSession(
+            complete_while_typing=False,
+            reserve_space_for_menu=0,
+            include_default_pygments_style=False,
+        )
         _position_completion_menu_above(self._session)
 
     def set_completion_context(self, context: CompletionContext) -> None:
@@ -202,9 +207,16 @@ class PromptToolkitCommandReader:
         return sanitize_untrusted_text(self._choice_session.prompt(prompt))
 
     def read_secret(self, prompt: str) -> str:
-        """Keep credentials in the existing independent non-echoing flow."""
+        """Read a masked secret without command completion or history."""
 
-        return getpass(prompt)
+        try:
+            return self._secret_session.prompt(prompt, is_password=True)
+        except (EOFError, KeyboardInterrupt):
+            raise
+        except Exception:
+            # Preserve a secure standard-library fallback if the enhanced
+            # password prompt fails after reader initialization.
+            return getpass(prompt)
 
 
 def create_interactive_command_reader() -> CommandReader:

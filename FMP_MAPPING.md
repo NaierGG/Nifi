@@ -17,8 +17,8 @@ No licensed FMP response is committed. `tests/fixtures/fmp/` contains minimized,
 
 | Stable endpoint | Adapter use | Canonical output |
 |---|---|---|
-| `stock-list` | Listed-security universe, normalized-cache backed and exposed as bounded cursor pages | `SecurityIdentity` |
-| `company-screener` | Safe provider-side subset of prefilters | `SecurityIdentity` candidates |
+| `stock-list` | Preferred listed-security universe source, normalized-cache backed and exposed as bounded cursor pages | `SecurityIdentity` |
+| `company-screener` | Account-compatible active-equity universe fallback and safe provider-side subset of prefilters | `SecurityIdentity` candidates |
 | `profile?symbol=` | On-demand identity/classification and reported-currency enrichment; price/market-cap/average-volume fallback; credential validation | `SecurityIdentity`, profile-derived observations |
 | `quote?symbol=` | Account capability probe and fallback when batch quote access is unavailable | Quote observations |
 | `batch-quote?symbols=` | Bounded quote batches, maximum 100 by default; primary source for quote-only screening plans | Quote observations |
@@ -29,7 +29,15 @@ No licensed FMP response is committed. `tests/fixtures/fmp/` contains minimized,
 | `cash-flow-statement?symbol=&period=annual&limit=` | Reported annual cash-flow data and FCF | Statement snapshots and observations |
 | `historical-price-eod/full?symbol=&from=&to=` | Explicitly date-bounded daily OHLCV | `HistoricalPriceSeries` |
 
-The provider's profile bulk download is documented as four `part` values and is rate-limited. The adapter does not automatically download those four large parts. It loads or fetches the listed-stock endpoint once, maps it to canonical `SecurityIdentity` values, persists only that normalized tuple under the adapter schema version, and returns bounded local pages. No validated provider DTO or raw payload is written to disk.
+The provider's profile bulk download is documented as four `part` values and is rate-limited. The
+adapter does not automatically download those four large parts. Account capability discovery first
+probes `stock-list`; when a valid account returns an entitlement error, it probes the documented
+`company-screener` endpoint and accepts `security_universe` when that fallback is available. The
+selected route is retained only for the adapter process. Runtime fallback requests active,
+non-ETF, non-fund rows with a bounded `limit=10000`, maps them through the same canonical
+`SecurityIdentity` boundary, and persists only the normalized tuple under the existing logical
+`listed-stocks` cache identity. If neither endpoint is available, the capability remains unavailable
+and no universe is fabricated. No validated provider DTO or raw payload is written to disk.
 
 ## Provider-side prefiltering
 
@@ -126,9 +134,11 @@ FMP does not document a direct current stable forward-P/E field. `forward_pe` is
   JSON materialization; JSON array roots are additionally bounded at 100,000 items and excessive
   nesting/recursion is translated to a malformed-response error.
 - History always requires explicit `from` and `to` bounds.
-- `stock-list` is a provider-defined global listed-security feed, not a guaranteed complete U.S.
-  common-stock universe. The first universe page carries a structured limitation diagnostic and
-  FMP screens render it prominently. No country/exchange/security-type completeness is inferred.
+- `stock-list` is a provider-defined global listed-security feed. The account-compatible
+  `company-screener` fallback is a provider-defined active, non-ETF, non-fund equity subset bounded
+  at 10,000 rows. Neither route is a guaranteed complete U.S. common-stock universe. The first
+  universe page carries a structured limitation diagnostic and FMP screens render it prominently.
+  No country/exchange/security-type completeness is inferred.
 - TTM endpoints do not always expose an upstream observation timestamp. In that case the
   retrieval time remains an observation watermark, not proof that the underlying TTM values are
   fresh; the capability report discloses this limitation.

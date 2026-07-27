@@ -8,7 +8,7 @@ from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
-from threading import Lock
+from threading import Lock, RLock
 from time import monotonic, sleep
 from typing import Any, TypeVar
 
@@ -229,7 +229,8 @@ class FmpProvider:
             sleeper=sleeper,
         )
         self._universe_cache: tuple[SecurityIdentity, ...] | None = None
-        self._universe_lock = Lock()
+        self._universe_endpoint: str | None = None
+        self._universe_lock = RLock()
 
     def descriptor(self) -> ProviderDescriptor:
         return ProviderDescriptor(
@@ -263,7 +264,7 @@ class FmpProvider:
                     feature=ProviderFeature.SECURITY_UNIVERSE,
                     reason=CapabilityLimitationReason.UNVERIFIED,
                     message=(
-                        "The provider-defined listed-stocks universe is global and is not a "
+                        "The provider-defined stock-list or company-screener universe is not a "
                         "complete U.S. common-stock contract."
                     ),
                 ),
@@ -313,6 +314,12 @@ class FmpProvider:
                 PROFILE_METRICS,
             ),
             (ProviderFeature.SECURITY_UNIVERSE, "stock-list", {}, IDENTITY_METRICS),
+            (
+                ProviderFeature.SECURITY_UNIVERSE,
+                "company-screener",
+                {"limit": "1"},
+                IDENTITY_METRICS,
+            ),
             (ProviderFeature.QUOTE_DATA, "quote", {"symbol": "AAPL"}, QUOTE_METRICS),
             (
                 ProviderFeature.FUNDAMENTAL_RATIOS,
@@ -356,6 +363,8 @@ class FmpProvider:
         limitations: list[ProviderCapabilityLimitation] = []
         profile_validated = False
         for feature, path, params, metrics in probes:
+            if feature is ProviderFeature.SECURITY_UNIVERSE and feature in available_features:
+                continue
             try:
                 self._request_array(path, params, credential)
             except ProviderAuthenticationError:
@@ -386,6 +395,9 @@ class FmpProvider:
             else:
                 if path == "profile":
                     profile_validated = True
+                if feature is ProviderFeature.SECURITY_UNIVERSE:
+                    with self._universe_lock:
+                        self._universe_endpoint = path
                 available_features.add(feature)
                 available_metrics.update(metrics)
         if ProviderFeature.HISTORICAL_PRICES in available_features:
@@ -399,6 +411,10 @@ class FmpProvider:
                 }
             )
             for limitation in limitations
+            if not (
+                limitation.feature is ProviderFeature.SECURITY_UNIVERSE
+                and ProviderFeature.SECURITY_UNIVERSE in available_features
+            )
         ]
         limitations.extend(self._fixed_limitations())
         return ProviderCapabilities(
@@ -427,19 +443,7 @@ class FmpProvider:
                 self._request_array("company-screener", screener_params, active_credential),
                 FmpProfileDto,
             )
-            securities = tuple(
-                map_listed_stock(
-                    FmpListedStockDto(
-                        symbol=row.symbol,
-                        name=row.company_name,
-                        exchange=row.exchange,
-                        security_type=(
-                            "etf" if row.is_etf or row.is_fund else "adr" if row.is_adr else "stock"
-                        ),
-                    )
-                )
-                for row in profile_rows
-            )
+            securities = tuple(self._profile_identity(row) for row in profile_rows)
             return ProviderUniversePage(
                 provider_id="fmp",
                 securities=securities,
@@ -931,13 +935,57 @@ class FmpProvider:
                     )
                 )
                 if cached is None:
-                    rows = self._get_many("stock-list", {}, credential, FmpListedStockDto)
-                    cached = tuple(map_listed_stock(row) for row in rows)
+                    cached = self._load_universe(credential)
                     self._resource_cache.put_universe(
                         "fmp", "listed-stocks", ADAPTER_SCHEMA_VERSION, cached
                     )
                 self._universe_cache = cached
             return self._universe_cache
+
+    def _load_universe(self, credential: SecretValue) -> tuple[SecurityIdentity, ...]:
+        """Load the documented primary universe or its account-compatible fallback."""
+
+        if self._universe_endpoint == "company-screener":
+            return self._company_screener_universe(credential)
+        try:
+            rows = self._get_many("stock-list", {}, credential, FmpListedStockDto)
+        except ProviderAuthenticationError:
+            return self._company_screener_universe(credential)
+        with self._universe_lock:
+            self._universe_endpoint = "stock-list"
+        return tuple(map_listed_stock(row) for row in rows)
+
+    def _company_screener_universe(
+        self,
+        credential: SecretValue,
+    ) -> tuple[SecurityIdentity, ...]:
+        rows = self._get_many(
+            "company-screener",
+            {
+                "isActivelyTrading": "true",
+                "isEtf": "false",
+                "isFund": "false",
+                "limit": str(min(self._settings.maximum_json_items, 10_000)),
+            },
+            credential,
+            FmpProfileDto,
+        )
+        with self._universe_lock:
+            self._universe_endpoint = "company-screener"
+        return tuple(self._profile_identity(row) for row in rows)
+
+    @staticmethod
+    def _profile_identity(row: FmpProfileDto) -> SecurityIdentity:
+        return map_listed_stock(
+            FmpListedStockDto(
+                symbol=row.symbol,
+                name=row.company_name,
+                exchange=row.exchange,
+                security_type=(
+                    "etf" if row.is_etf or row.is_fund else "adr" if row.is_adr else "stock"
+                ),
+            )
+        )
 
     def _request_array(
         self,
@@ -1099,8 +1147,8 @@ class FmpProvider:
                 feature=ProviderFeature.SECURITY_UNIVERSE,
                 reason=CapabilityLimitationReason.UNVERIFIED,
                 message=(
-                    "The provider-defined listed-stocks universe is global and is not a complete "
-                    "U.S. common-stock contract."
+                    "The provider-defined stock-list or company-screener universe is not a "
+                    "complete U.S. common-stock contract."
                 ),
             ),
             ProviderCapabilityLimitation(
@@ -1181,8 +1229,9 @@ class FmpProvider:
             provider_id="fmp",
             code=ProviderDiagnosticCode.UNIVERSE_LIMITATION,
             message=(
-                "FMP listed-stocks is provider-defined and global; it is not guaranteed to be "
-                "a complete U.S. common-stock universe."
+                "The FMP stock-list or active-equity company-screener fallback is "
+                "provider-defined; it is not guaranteed to be a complete U.S. common-stock "
+                "universe."
             ),
             capability=ProviderFeature.SECURITY_UNIVERSE.value,
         )
