@@ -17,6 +17,7 @@ from stock_screener.domain.errors import (
     ResultsNotAvailableError,
     SortColumnError,
 )
+from stock_screener.domain.screening import ScreeningStatus
 from stock_screener.filters.registry import create_metric_registry
 from stock_screener.rendering.terminal import RichTerminalRenderer
 from stock_screener.screening.metrics import observation_for
@@ -122,6 +123,48 @@ def test_narrow_renderer_uses_wrapped_cards_without_numeric_ellipsis() -> None:
     assert "full numeric values" in output
     assert "data_as_of" in output
     assert "…" not in output
+
+
+def test_standard_80_column_run_uses_compact_cards() -> None:
+    stream = StringIO()
+    renderer = RichTerminalRenderer(
+        Console(file=stream, width=80, color_system=None, force_terminal=False)
+    )
+    state = demo_result_state()
+    assert state.last_screening_result is not None
+
+    renderer.show_screening_result(state.last_screening_result)
+
+    output = stream.getvalue()
+    assert "Compact result view" in output
+    assert "#1" in output
+    assert "…" not in output
+
+
+def test_universe_limitation_is_prominent_before_ranked_output() -> None:
+    stream = StringIO()
+    renderer = RichTerminalRenderer(
+        Console(file=stream, width=120, color_system=None, force_terminal=False)
+    )
+    state = demo_result_state()
+    assert state.last_screening_result is not None
+    result = state.last_screening_result.model_copy(
+        update={
+            "status": ScreeningStatus.PARTIAL,
+            "diagnostics": (
+                "universe_limitation: provider coverage is not guaranteed complete",
+                "safety_limit: universe was truncated at 10000 securities",
+            ),
+        }
+    )
+
+    renderer.show_screening_result(result)
+
+    output = stream.getvalue()
+    assert output.count("Universe warning") == 2
+    assert output.index("Universe warning") < output.index("custom v1.0.0 results")
+    assert "Partial-data diagnostic: universe_limitation" not in output
+    assert "Partial-data diagnostic: safety_limit" not in output
 
 
 def test_full_detail_renders_explanations_warnings_and_provenance() -> None:

@@ -232,7 +232,7 @@ MarketDataProvider
 
 Calls are read-only and return canonical observations plus structured diagnostics. The demo implements the port without network or credentials. The FMP adapter owns its header authentication, DTOs, stable endpoint names, field aliases, pagination/batching, timestamp and fiscal interpretation, and error translation. No FMP name or DTO crosses into application services, filters, or the engine. `FMP_MAPPING.md` is the versioned mapping review record.
 
-At selection and during local filter edits, the provider service uses static implemented capabilities without network I/O. Explicit `/provider capabilities` and `/run` use the securely retrieved credential to discover current account access. `/run` freezes that report once and validates required strategy features and enabled-filter metrics before universe acquisition. History-derived technical fields are compatible when historical-price and technical-input features are available. Hard gaps raise `E_CAPABILITY_METRIC`; independent provider gaps remain partial diagnostics.
+At selection and during local filter edits, the provider service uses static implemented capabilities without network I/O. Explicit `/provider capabilities` and `/run` use the securely retrieved credential to discover current account access. Account discovery is cached for five minutes in process, keyed by provider ID plus an opaque credential generation; set/remove/test invalidates it, explicit capability inspection forces refresh, and no credential material enters the cache. `/run` freezes that report once and validates required strategy features and enabled-filter metrics before universe acquisition. History-derived technical fields are compatible when historical-price and technical-input features are available. Hard gaps raise `E_CAPABILITY_METRIC`; independent provider gaps remain partial diagnostics.
 
 ## 7. Screening pipeline
 
@@ -278,6 +278,11 @@ points, factor availability, total score, coverage/confidence, and score version
 weights are not renormalized. Exact strategy definitions are in `STRATEGY_DEFINITIONS.md`; local
 indicator and general warning contracts are in `ANALYTICS_MODEL.md`.
 
+These scores are transparent deterministic research heuristics, not empirically validated
+performance forecasts. Run, result, and detail rendering state this boundary. Any recalibration,
+cross-sectional normalization, or factor-basis change requires a new score/strategy version and
+golden fixtures rather than an in-place formula edit.
+
 Risk warnings are separate from scores so a high score cannot erase a caution. General rules use
 only available canonical values, disclose stale/missing data and relevant provider limitations,
 and never state that a security is safe or unsafe. Filters decide eligibility; scores rank
@@ -317,7 +322,7 @@ Windows locks.
 
 ## 11. Rate limits and network resilience
 
-The injected `ProviderHttpClient` uses HTTPX. Base URLs must be clean HTTPS URLs; TLS verification and hostname validation are always enabled; connect/read/write/pool timeouts are explicit; redirects are not followed; decoded response bytes are incrementally bounded before materialization; only read-only `GET`/`HEAD` methods and relative paths are accepted. Phase 5 uses this client for FMP with a two-worker default concurrency limit, bounded quote batches, request-start pacing, and date-bounded history. Unit tests use `MockTransport`, so normal verification makes no live request.
+The injected `ProviderHttpClient` uses HTTPX. Base URLs must be clean HTTPS URLs; TLS verification and hostname validation are always enabled; connect/read/write/pool timeouts are explicit; redirects are not followed; decoded response bytes are incrementally bounded before materialization; only read-only `GET`/`HEAD` methods and relative paths are accepted. Ambient HTTP proxy environment variables are ignored (`trust_env=False`) until an explicit, validated enterprise-proxy/custom-CA policy exists; this also prevents undeclared SOCKS support from breaking ordinary startup. Phase 5 uses this client for FMP with a two-worker default concurrency limit, bounded quote batches, request-start pacing, and date-bounded history. Its request planner uses batch quote data without unconditional profile enrichment and requests per-symbol profiles only when the canonical fetch plan needs data unavailable from the quote/universe. Unit tests use `MockTransport`, so normal verification makes no live request.
 
 - A bounded provider-instance pacing gate coordinates FMP request starts; no unbounded concurrent
   request source exists.

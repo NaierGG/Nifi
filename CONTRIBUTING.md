@@ -4,10 +4,11 @@
 
 Read `AGENTS.md` and `PROJECT_STATE.md`, followed by the specification, architecture, command, data, security, and test documents. Work only within the phase explicitly authorized by the project owner.
 
-Do not add behavior from a later phase without explicit authorization. At the completed Phase 10
-MVP boundary, preserve the implemented result/persistence/cache schemas, hardening controls, and
-packaging entry paths; do not begin settings, additional providers/strategies, installer/update
-work, or any trading functionality without new authorization.
+Do not add behavior from a later phase without explicit authorization. At the completed Phase 11A
+plus command-palette boundary, preserve the guided/advanced UX, implemented
+result/persistence/cache schemas, hardening controls, and packaging entry paths; do not begin
+additional providers/strategies, installer/update work, or any trading functionality without new
+authorization.
 
 ## Environment
 

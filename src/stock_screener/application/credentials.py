@@ -31,6 +31,7 @@ class CredentialManager:
         self._primary = primary
         self._ephemeral = ephemeral
         self._blocked_primary: set[str] = set()
+        self._generations: dict[str, int] = {}
 
     def get(self, provider_id: str) -> CredentialLookup:
         ephemeral = self._ephemeral.get(provider_id)
@@ -59,6 +60,11 @@ class CredentialManager:
             storage_mode=lookup.storage_mode,
         )
 
+    def generation(self, provider_id: str) -> int:
+        """Return an opaque process-local revision without inspecting credential content."""
+
+        return self._generations.get(provider_id, 0)
+
     def set(self, provider_id: str, credential: SecretValue) -> CredentialStatus:
         replaced = self.get(provider_id).credential is not None
         try:
@@ -70,6 +76,7 @@ class CredentialManager:
             self._ephemeral.remove(provider_id)
             self._blocked_primary.discard(provider_id)
             mode = self._primary.storage_mode
+        self._advance_generation(provider_id)
         return CredentialStatus(
             provider_id=provider_id,
             state=CredentialState.STORED_UNVERIFIED,
@@ -85,14 +92,17 @@ class CredentialManager:
             if not removed_ephemeral:
                 raise
             self._blocked_primary.add(provider_id)
+            self._advance_generation(provider_id)
             return CredentialStatus(
                 provider_id=provider_id,
                 state=CredentialState.MISSING,
                 storage_mode=CredentialStorageMode.EPHEMERAL,
             )
         if not (removed_ephemeral or removed_primary):
+            self._advance_generation(provider_id)
             return CredentialStatus(provider_id=provider_id, state=CredentialState.MISSING)
         self._blocked_primary.discard(provider_id)
+        self._advance_generation(provider_id)
         return CredentialStatus(
             provider_id=provider_id,
             state=CredentialState.MISSING,
@@ -100,3 +110,6 @@ class CredentialManager:
                 self._primary.storage_mode if removed_primary else CredentialStorageMode.EPHEMERAL
             ),
         )
+
+    def _advance_generation(self, provider_id: str) -> None:
+        self._generations[provider_id] = self.generation(provider_id) + 1

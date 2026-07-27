@@ -72,6 +72,11 @@ class ProviderHttpClient:
             timeout=timeout,
             verify=True,
             follow_redirects=False,
+            # Environment proxy support is intentionally disabled until the application has an
+            # explicit, validated enterprise-proxy policy. Besides preventing ambient routing
+            # changes, this keeps an unrelated SOCKS environment variable from making startup
+            # depend on an undeclared optional transport package.
+            trust_env=False,
             transport=transport,
         )
 

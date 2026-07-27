@@ -5,6 +5,7 @@
     "price": 200.00,
     "changePercentage": 2.5,
     "volume": 1500000,
+    "avgVolume": 1000000,
     "yearHigh": 250.00,
     "yearLow": 100.00,
     "marketCap": 3010000000000,

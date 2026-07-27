@@ -119,7 +119,16 @@ def map_record(
         else None
     )
     volume = quote.volume if quote is not None else None
-    average_volume = profile.average_volume if profile is not None else None
+    average_volume = (
+        quote.average_volume
+        if quote is not None and quote.average_volume is not None
+        else profile.average_volume
+        if profile is not None
+        else None
+    )
+    average_volume_as_of = (
+        quote_as_of if quote is not None and quote.average_volume is not None else observed_at
+    )
     _put(
         market,
         "price",
@@ -137,7 +146,7 @@ def map_record(
         currency=currency,
     )
     _put(market, "volume", volume, quote_as_of, observed_at)
-    _put(market, "average_volume", average_volume, observed_at, observed_at)
+    _put(market, "average_volume", average_volume, average_volume_as_of, observed_at)
     _put(
         market,
         "relative_volume",

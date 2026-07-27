@@ -90,7 +90,10 @@ Raw provider data is untrusted. Symbols, company names, classifications, error t
 - Provider base URLs are adapter constants/validated configuration, not arbitrary slash-command URLs.
 - The FMP key is sent in the HTTPS `apikey` header, never a URL query string. `/provider probe` retrieves it through the credential port and never accepts secret command arguments.
 - HTTP response bytes, symbol counts, batch sizes, concurrency, retries, and history date ranges are bounded. Account 403/429/5xx bodies are never rendered or logged.
-- Proxy support, custom enterprise certificate stores, and certificate pinning are unresolved deployment decisions; no insecure bypass is permitted.
+- Ambient `HTTP_PROXY`, `HTTPS_PROXY`, and `ALL_PROXY` settings are deliberately ignored by the
+  provider client. Enterprise proxy support, authenticated proxies, custom enterprise certificate
+  stores, and certificate pinning require an explicit validated policy; no insecure bypass is
+  permitted.
 
 ## 6. Logging and redaction standard
 

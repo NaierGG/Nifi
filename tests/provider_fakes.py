@@ -28,6 +28,7 @@ class KeyedTestProvider:
     def __init__(self) -> None:
         self.validation_calls = 0
         self.usage_calls = 0
+        self.discovery_calls = 0
 
     def descriptor(self) -> ProviderDescriptor:
         return ProviderDescriptor(
@@ -55,6 +56,7 @@ class KeyedTestProvider:
 
     def discover_capabilities(self, credential: SecretValue | None) -> ProviderCapabilities:
         del credential
+        self.discovery_calls += 1
         return self.capabilities()
 
     def security_universe(

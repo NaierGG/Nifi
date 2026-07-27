@@ -8,6 +8,8 @@ from stock_screener.domain.observations import MetricObservation
 from stock_screener.domain.stocks import (
     FundamentalMetrics,
     MarketSnapshot,
+    SecurityIdentity,
+    SecurityType,
     StockRecord,
     TechnicalMetrics,
 )
@@ -59,7 +61,7 @@ def merge_records(base: StockRecord, update: StockRecord) -> StockRecord:
     if base.identity.instrument_id != update.identity.instrument_id:
         raise ValueError("cannot merge records for different instruments")
     return StockRecord(
-        identity=update.identity,
+        identity=_merge_identity(base.identity, update.identity),
         market=cast(MarketSnapshot, _merge_group(base.market, update.market, MarketSnapshot)),
         fundamentals=cast(
             FundamentalMetrics,
@@ -69,6 +71,25 @@ def merge_records(base: StockRecord, update: StockRecord) -> StockRecord:
             TechnicalMetrics,
             _merge_group(base.technical, update.technical, TechnicalMetrics),
         ),
+    )
+
+
+def _merge_identity(base: SecurityIdentity, update: SecurityIdentity) -> SecurityIdentity:
+    """Retain richer universe identity fields when a quote-only update cannot supply them."""
+
+    return SecurityIdentity(
+        instrument_id=update.instrument_id,
+        symbol=update.symbol,
+        exchange=update.exchange,
+        sector=update.sector or base.sector,
+        industry=update.industry or base.industry,
+        security_type=(
+            update.security_type
+            if update.security_type is not SecurityType.OTHER
+            else base.security_type
+        ),
+        country=update.country or base.country,
+        name=update.name or base.name,
     )
 
 

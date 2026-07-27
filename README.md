@@ -398,10 +398,15 @@ history. New adapters remain read-only and cannot introduce trading or brokerage
 
 - FMP access, quotas, delayed/real-time status, universe size, history depth, and licensed export/
   cache rights depend on the user's account and provider terms.
+- The FMP `stock-list` feed is provider-defined and global. Nifi does not claim that it is a
+  complete U.S. common-stock universe; FMP runs show a prominent universe warning.
 - No live FMP account is exercised by the automated release suite; provider schemas and
   entitlements can change.
-- Strategy thresholds and warnings are transparent research heuristics, not validated investment
-  recommendations, suitability assessments, price targets, or guarantees.
+- Strategy thresholds, scores, and warnings are transparent deterministic research heuristics,
+  not empirically validated performance forecasts, investment recommendations, suitability
+  assessments, price targets, or guarantees.
+- Ambient proxy environment variables are ignored. Authenticated enterprise proxies and custom
+  CA stores need a future explicit security policy.
 - Local indicator session counts do not synthesize missing exchange sessions; an authoritative
   exchange-calendar policy remains future work.
 - Research history/cache has no automatic retention quota or optional at-rest encryption.
@@ -423,4 +428,6 @@ made outside the application. The software never executes, routes, simulates, or
 - `STRATEGY_DEFINITIONS.md` and `ANALYTICS_MODEL.md`: exact strategy/indicator/scoring/warning rules;
 - `SECURITY_MODEL.md`, `SECURITY_REVIEW.md`, and `SECURITY.md`: threat model, review evidence, and
   vulnerability reporting;
-- `TEST_STRATEGY.md` and `RELEASE_CHECKLIST.md`: quality gates and final acceptance evidence.
+- `TEST_STRATEGY.md` and `RELEASE_CHECKLIST.md`: quality gates and historical acceptance evidence;
+- `CHANGELOG.md` and `AUDIT_REMEDIATION.md`: current user-visible changes and the 2026-07-27
+  audit disposition.

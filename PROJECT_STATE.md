@@ -2,6 +2,81 @@
 
 ## Current phase
 
+**Post-1.1 code/product audit hardening: Complete**
+
+Completion date: 2026-07-27
+
+The application remains version `1.1.0`; strategy and score definitions remain `1.0.0`, and no
+persistence, history, cache, preset, or export schema changed.
+
+### Delivered
+
+- Removed unconditional FMP per-symbol profile acquisition from successful quote-only fetch plans.
+  A profile is now requested only for required classification/fallback data; batch quote average
+  volume is used when supplied.
+- Added a five-minute process-local account-capability cache keyed by provider ID and an opaque
+  credential generation. Credential set/remove/test invalidates it; explicit capability inspection
+  always refreshes it; no credential material is retained.
+- Disabled ambient HTTPX proxy discovery until an explicit enterprise proxy/custom-CA contract is
+  approved. A hostile/unavailable SOCKS environment no longer prevents application composition.
+- Added FMP global/provider-defined universe limitations and TTM timestamp uncertainty to
+  capability reports. FMP universe limitations and the 10,000-security safety truncation are shown
+  before ranked output.
+- Preserved richer universe identity across quote-only enrichment.
+- Added an 80-column compact run view without numeric ellipsis and explicit experimental
+  heuristic disclosure for scored run/result/detail output.
+- Updated current security/contribution/release documentation, added `CHANGELOG.md`, and recorded
+  implemented versus deferred audit items in `AUDIT_REMEDIATION.md`.
+
+### Verification
+
+- Complete suite: 447 tests passed on Windows, CPython 3.12.13.
+- Branch-aware aggregate coverage: 91.10%.
+- ResourceWarning-as-error suite: 447 tests passed with no resource warning.
+- Ruff formatting/lint and mypy checking passed for 130 source/test files.
+- Bandit reported no findings; the scoped detect-secrets scan reported zero finding files.
+- pip-audit reported no known vulnerabilities; the unpublished local
+  `stock-screener-cli 1.1.0` package was correctly skipped. `pip check` reported no broken
+  requirements.
+- Both console and module entry points reported `1.1.0`; the deterministic demo exited 0.
+- Production dependency composition succeeded with deliberately invalid ambient SOCKS proxy
+  variables, using isolated temporary application directories.
+
+Exact successful commands:
+
+```powershell
+.venv\Scripts\python.exe -m ruff format .
+.venv\Scripts\python.exe -m ruff format --check .
+.venv\Scripts\python.exe -m ruff check .
+.venv\Scripts\python.exe -m mypy src tests
+.venv\Scripts\python.exe -m pytest -q
+.venv\Scripts\python.exe -W error::ResourceWarning -m pytest -q
+.venv\Scripts\python.exe -m bandit -q -r src -f txt
+.venv\Scripts\python.exe -m detect_secrets scan --all-files --exclude-files '(^|[\\/])(\.venv|\.git|\.mypy_cache|\.pytest_cache|\.ruff_cache|\.pip-audit-cache)([\\/]|$)' .
+$env:PYTHONUTF8='1'; .venv\Scripts\python.exe -m pip_audit --local --progress-spinner off --cache-dir .pip-audit-cache
+.venv\Scripts\python.exe -m pip check
+.venv\Scripts\stockscreener.exe --version
+.venv\Scripts\python.exe -m stock_screener --version
+.venv\Scripts\stockscreener.exe --demo
+$env:ALL_PROXY='socks5://127.0.0.1:9'; $env:HTTP_PROXY='socks5://127.0.0.1:9'; $env:HTTPS_PROXY='socks5://127.0.0.1:9'; .venv\Scripts\python.exe -c "from pathlib import Path; from tempfile import TemporaryDirectory; from rich.console import Console; from stock_screener.bootstrap import create_application_context; d=TemporaryDirectory(); p=Path(d.name); c=create_application_context(console=Console(),demo_mode=False,configuration_directory=p/'cfg',data_directory=p/'data',cache_directory=p/'cache',log_directory=p/'log'); c.provider_registry.close(); c.event_logger.close(); d.cleanup(); print('proxy startup: ok')"
+```
+
+### Known limitations
+
+- No live FMP key/account was used. Request-budget behavior is proven with synthetic fixtures, not
+  a 50/500/5,000-symbol licensed-account latency/quota smoke.
+- A complete `us-common-stocks-v1` contract is not defined. FMP `stock-list` remains global and
+  provider-defined; the 10,000-security limit still produces a partial result, now with a
+  prominent warning.
+- Provider versus local technical/relative-volume meaning, metric-specific market-calendar
+  freshness, and currency-safe scale-free score `2.0` formulas require new versioned contracts.
+- Branding migration, large-file decomposition, Windows CI, dependency locking/SBOM, public
+  licensing, signed distribution, and enterprise proxy/custom-CA support remain unresolved.
+- The deterministic demo still prioritizes full feature coverage over the audit's proposed
+  60–80-line first-success target.
+
+## Context-aware command-palette record (historical)
+
 **Context-aware slash-command autocomplete enhancement: Complete**
 
 Completion date: 2026-07-26
@@ -1252,11 +1327,16 @@ No blocking contradiction was found. Deferred choices are listed below rather th
 5. Define exchange/trading calendar and fiscal taxonomy sources.
 6. Define enterprise proxy/custom CA support and whether local non-secret data gets optional encryption.
 7. Set precise process exit codes and diagnostic bundle behavior.
+8. Define a versioned U.S. common-stock universe, canonical provider/local technical metric basis,
+   metric-specific freshness profiles, and currency-safe scale-free score validation before
+   changing the frozen `1.0.0` strategy/score contract.
 
 ## Risks before later-phase implementation
 
 - FMP licensing, quotas, historical depth, entitlement-specific fields, and redistribution terms may force universe, cache, and export scope changes.
-- Capability probes consume calls and can themselves be rate-limited; each run therefore reuses one frozen capability snapshot, but cross-run probe caching remains a future policy decision.
+- Capability probes consume calls and can themselves be rate-limited. The current process-local
+  five-minute provider/credential-generation cache reduces repetition, but its TTL remains a
+  conservative operational default rather than an entitlement-specific market-data guarantee.
 - Batch quote access may be plan-gated. The bounded single-quote fallback preserves functionality but can increase call consumption materially.
 - Public provider schemas can drift. Keep provider contract fixtures minimized, version adapter mappings, and review failures before accepting new aliases.
 - The full stock-list is held in process memory for local pagination; production memory/refresh limits need measurement against the selected licensed universe.

@@ -35,6 +35,7 @@ def test_scan_list_select_and_run_demo_strategy(
     assert "MOVE" in output
     assert "rapid-movers v1.0.0 results" in output
     assert "Momentum Score v1.0.0" in output
+    assert "experimental deterministic heuristic" in output
     assert "100%" in output
     assert "SCORE_DAILY_MOVE" in output
     assert "HIGH_VOLATILITY" in output

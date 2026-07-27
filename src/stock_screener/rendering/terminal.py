@@ -444,51 +444,103 @@ class RichTerminalRenderer:
                 + " -> ".join(f"{item.stage}={item.candidates}" for item in result.stage_counts)
             )
         )
-        table = Table(
-            title=(f"{result.request.strategy_id} v{result.request.strategy_version} results"),
-            show_header=True,
+        universe_diagnostics = tuple(
+            item
+            for item in result.diagnostics
+            if item.startswith(("universe_limitation:", "safety_limit:"))
         )
-        table.add_column("Rank")
-        table.add_column("Symbol")
+        for diagnostic in universe_diagnostics:
+            self._console.print(
+                Text(
+                    "Universe warning: " + diagnostic.partition(":")[2].strip(),
+                    style="bold yellow",
+                )
+            )
         score_name = result.request.score_name
         score_version = result.request.score_version
         if score_name is None and result.matches:
             score_name = result.matches[0].score_name
             score_version = result.matches[0].score_version
         score_header = f"{score_name} v{score_version}" if score_name is not None else "Score"
-        table.add_column(score_header)
-        table.add_column("Score confidence")
         display_columns = tuple(
             item
             for item in result.request.columns
             if item not in {"rank", "symbol", "score", "score_coverage"}
         )
-        for column in display_columns:
-            table.add_column(self._formatter.label(column))
-        table.add_column("Warnings")
-        for match in result.matches:
-            values = [
-                str(match.rank),
-                match.stock.identity.symbol,
-                self._formatter.format_score(match.score),
-                self._formatter.format_coverage(match.score_coverage),
-            ]
-            for column in display_columns:
-                identity = identity_value(match.stock, column)
-                observation = observation_for(match.stock, column)
-                if identity is not None:
-                    values.append(identity)
-                else:
-                    values.append(
-                        self._formatter.format_observation(
-                            column,
-                            observation,
-                            number_format,
-                        )
+        if score_name is not None:
+            self._console.print(
+                Text(
+                    f"{score_header}: experimental deterministic heuristic; "
+                    "not validated performance or investment advice.",
+                    style="yellow",
+                )
+            )
+        if self._console.width <= 80:
+            self._console.print(
+                Text(
+                    "Compact result view: full numeric values are preserved; "
+                    "use /results and /columns for additional fields."
+                )
+            )
+            self._console.print(
+                Text(f"{result.request.strategy_id} v{result.request.strategy_version} results")
+            )
+            compact_columns = tuple(dict.fromkeys(("price", *display_columns[:2])))
+            for match in result.matches:
+                lines = [
+                    f"score: {self._formatter.format_score(match.score)}",
+                    f"score confidence: {self._formatter.format_coverage(match.score_coverage)}",
+                ]
+                lines.extend(
+                    f"{self._formatter.label(column)}: "
+                    f"{self._result_value(match, column, number_format)}"
+                    for column in compact_columns
+                )
+                lines.append(
+                    "warnings: " + (", ".join(item.code for item in match.risk_warnings) or "none")
+                )
+                self._console.print(
+                    Panel(
+                        Text("\n".join(lines)),
+                        title=f"#{match.rank} {match.stock.identity.symbol}",
+                        expand=False,
                     )
-            values.append(", ".join(item.code for item in match.risk_warnings) or "-")
-            table.add_row(*values)
-        self._console.print(table)
+                )
+        else:
+            table = Table(
+                title=(f"{result.request.strategy_id} v{result.request.strategy_version} results"),
+                show_header=True,
+            )
+            table.add_column("Rank")
+            table.add_column("Symbol")
+            table.add_column(score_header)
+            table.add_column("Score confidence")
+            for column in display_columns:
+                table.add_column(self._formatter.label(column))
+            table.add_column("Warnings")
+            for match in result.matches:
+                values = [
+                    str(match.rank),
+                    match.stock.identity.symbol,
+                    self._formatter.format_score(match.score),
+                    self._formatter.format_coverage(match.score_coverage),
+                ]
+                for column in display_columns:
+                    identity = identity_value(match.stock, column)
+                    observation = observation_for(match.stock, column)
+                    if identity is not None:
+                        values.append(identity)
+                    else:
+                        values.append(
+                            self._formatter.format_observation(
+                                column,
+                                observation,
+                                number_format,
+                            )
+                        )
+                values.append(", ".join(item.code for item in match.risk_warnings) or "-")
+                table.add_row(*values)
+            self._console.print(table)
         for match in result.matches:
             prefix = f"#{match.rank} {match.stock.identity.symbol}"
             self._console.print(
@@ -526,6 +578,8 @@ class RichTerminalRenderer:
                 review.add_row(item.identity.symbol, item.disposition.value, metrics)
             self._console.print(review)
         for diagnostic in result.diagnostics:
+            if diagnostic in universe_diagnostics:
+                continue
             self._console.print(Text(f"Partial-data diagnostic: {diagnostic}", style="yellow"))
 
     def show_result_page(self, view: ResultPageView) -> None:
@@ -547,8 +601,16 @@ class RichTerminalRenderer:
                 + ", ".join(f"{item.field} {item.direction.value}" for item in view.sort)
             )
         )
+        if any(match.score is not None for match in view.matches):
+            self._console.print(
+                Text(
+                    "Scores are experimental deterministic heuristics, not validated "
+                    "performance or investment advice.",
+                    style="yellow",
+                )
+            )
         columns = tuple(item for item in view.columns if item not in {"rank", "symbol"})
-        if self._console.width < 80:
+        if self._console.width <= 80:
             self._console.print(
                 Text(
                     "Compact view: full numeric values are never silently truncated; "
@@ -644,6 +706,14 @@ class RichTerminalRenderer:
                 self._formatter.format_coverage(match.score_coverage),
             )
             self._console.print(table)
+            if match.score is not None:
+                self._console.print(
+                    Text(
+                        "Score note: this is an experimental deterministic heuristic, "
+                        "not validated performance or investment advice.",
+                        style="yellow",
+                    )
+                )
         if view.section in {None, "market"}:
             self._show_observation_section(
                 "Price and liquidity",

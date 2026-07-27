@@ -60,6 +60,18 @@ def test_settings_expose_no_tls_disable_option() -> None:
         HttpClientSettings.model_validate({"base_url": "https://api.example.test", "verify": False})
 
 
+def test_ambient_socks_proxy_does_not_break_client_initialization(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name in ("ALL_PROXY", "HTTP_PROXY", "HTTPS_PROXY"):
+        monkeypatch.setenv(name, "socks5://127.0.0.1:9")
+    for name in ("NO_PROXY", "no_proxy"):
+        monkeypatch.delenv(name, raising=False)
+
+    with ProviderHttpClient(HttpClientSettings(base_url="https://api.example.test/v1")) as client:
+        assert client is not None
+
+
 def test_success_uses_https_and_explicit_connect_read_timeouts() -> None:
     captured: list[httpx.Request] = []
 

@@ -29,6 +29,7 @@ from stock_screener.domain.stocks import (
 from stock_screener.domain.warnings import RiskSeverity, RiskWarning
 from stock_screener.filters.parser import parse_filter_condition
 from stock_screener.filters.registry import create_metric_registry
+from stock_screener.screening.metrics import merge_records
 
 NOW = datetime(2026, 7, 21, 8, 30, tzinfo=UTC)
 
@@ -105,6 +106,29 @@ def test_stale_observation_retains_value_and_as_of() -> None:
 
     assert item.value == Decimal("5.25")
     assert item.freshness_status is FreshnessStatus.STALE
+
+
+def test_quote_only_merge_retains_richer_universe_identity() -> None:
+    base = stock_record()
+    quote_only = StockRecord(
+        identity=SecurityIdentity(
+            instrument_id=base.identity.instrument_id,
+            symbol=base.identity.symbol,
+            exchange=base.identity.exchange,
+            security_type=SecurityType.OTHER,
+            name=None,
+        ),
+        market=MarketSnapshot(volume=observation("volume", 1_500_000)),
+    )
+
+    merged = merge_records(base, quote_only)
+
+    assert merged.identity.sector == "Technology"
+    assert merged.identity.country == "US"
+    assert merged.identity.security_type is SecurityType.COMMON_STOCK
+    assert merged.identity.name == "Apple Inc."
+    assert merged.market.volume is not None
+    assert merged.market.volume.value == 1_500_000
 
 
 @pytest.mark.parametrize("value", [float("nan"), float("inf"), Decimal("NaN")])

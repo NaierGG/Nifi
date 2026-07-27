@@ -22,6 +22,14 @@ Phase 4 composes providers explicitly in bootstrap, keeps provider-specific fiel
 
 Phase 5 keeps all FMP endpoints, fields, DTOs, authentication construction, and mapping aliases inside `providers/fmp/`. Preserve account capability discovery, date-bounded history, bounded quote batches/concurrency/pacing, normalized-only cache integration, safe provider-side prefilter semantics, independent partial results, and every mapping decision in `FMP_MAPPING.md`. Automated tests use only synthetic sanitized fixtures and never require a real key.
 
+Post-1.1 audit hardening keeps successful quote-only FMP plans free of unconditional profile
+requests, maps optional batch-quote average volume before profile fallback, and exposes the
+provider-defined global-universe and TTM-timestamp limitations. Preserve the five-minute
+process-local capability cache keyed by provider plus opaque credential generation, invalidation
+on credential set/remove/test, forced refresh for explicit capability inspection, and the rule
+that no credential material enters cache keys or values. Provider HTTP clients ignore ambient
+proxy variables until a reviewed enterprise proxy/custom-CA policy exists.
+
 Phase 6 freezes strategy behavior in `STRATEGY_DEFINITIONS.md` and immutable strategy/request versions. Preserve capability preflight before universe acquisition, identity then cheap-market filtering before expensive enrichment, batches of at most 250 symbols, history-derived indicator versioning, candidate audit dispositions, exact-Decimal 0–100 scoring without missing-weight renormalization, deterministic ties, and independent warnings. `exclude` is the default missing policy; `include` ranks warned unknowns; `show` returns them as unranked review rows. Built-in strategy replacement requires confirmation when active filters exist, while Custom retains user filters and remains unscored.
 
 Phase 7 freezes analytics details in `ANALYTICS_MODEL.md`. Preserve adjusted-history validation,

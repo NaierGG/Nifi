@@ -69,6 +69,10 @@ There is no universal stock score. Each built-in strategy owns one independent s
 | Quality | Quality Score | `1.0.0` |
 | Custom | unscored | none |
 
+The version `1.0.0` scores are deterministic screening heuristics, not empirically validated
+performance forecasts. Their absolute factor transforms are intentionally frozen for historical
+reproducibility; future validation or recalibration must publish a new score version.
+
 Exact factors, ranges, weights, and eligibility thresholds are in `STRATEGY_DEFINITIONS.md`.
 Every linear factor is clamped to 0 through 1. A boolean confirmation is 1 for true and 0 for
 false. Weighted component points are `normalized factor × weight × 100`; their sum is therefore

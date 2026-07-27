@@ -66,6 +66,10 @@ class FmpQuoteDto(FmpDto):
     price: Decimal | None = None
     change_percentage: Decimal | None = Field(default=None, alias="changePercentage")
     volume: int | None = None
+    average_volume: int | None = Field(
+        default=None,
+        validation_alias=AliasChoices("avgVolume", "averageVolume"),
+    )
     year_high: Decimal | None = Field(default=None, alias="yearHigh")
     year_low: Decimal | None = Field(default=None, alias="yearLow")
     market_cap: Decimal | None = Field(default=None, alias="marketCap")

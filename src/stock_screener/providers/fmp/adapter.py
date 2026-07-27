@@ -78,6 +78,8 @@ IDENTITY_METRICS = frozenset(
     {"symbol", "exchange", "sector", "industry", "security_type", "country"}
 )
 PROFILE_METRICS = frozenset({"price", "market_cap", "average_volume"}) | IDENTITY_METRICS
+PROFILE_CLASSIFICATION_METRICS = frozenset({"sector", "industry", "security_type", "country"})
+AVERAGE_VOLUME_METRICS = frozenset({"average_volume", "relative_volume"})
 QUOTE_METRICS = frozenset(
     {
         "price",
@@ -258,10 +260,27 @@ class FmpProvider:
             reports_usage=False,
             limitations=(
                 ProviderCapabilityLimitation(
+                    feature=ProviderFeature.SECURITY_UNIVERSE,
+                    reason=CapabilityLimitationReason.UNVERIFIED,
+                    message=(
+                        "The provider-defined listed-stocks universe is global and is not a "
+                        "complete U.S. common-stock contract."
+                    ),
+                ),
+                ProviderCapabilityLimitation(
                     feature=ProviderFeature.COMPANY_PROFILES,
                     reason=CapabilityLimitationReason.UNVERIFIED,
                     message=(
                         "Endpoint access depends on the current FMP account and must be probed."
+                    ),
+                ),
+                ProviderCapabilityLimitation(
+                    feature=ProviderFeature.FUNDAMENTAL_RATIOS,
+                    reason=CapabilityLimitationReason.UNVERIFIED,
+                    metrics=tuple(sorted(RATIO_METRICS | KEY_METRICS)),
+                    message=(
+                        "TTM endpoints may not expose an upstream as-of timestamp; retrieval "
+                        "time does not prove freshness."
                     ),
                 ),
                 ProviderCapabilityLimitation(
@@ -425,6 +444,7 @@ class FmpProvider:
                 provider_id="fmp",
                 securities=securities,
                 is_complete=True,
+                diagnostics=(self._universe_limitation(),),
             )
 
         offset = self._parse_cursor(request.cursor)
@@ -439,6 +459,7 @@ class FmpProvider:
             securities=page_rows,
             next_cursor=str(next_offset) if next_offset < len(listed_securities) else None,
             is_complete=next_offset >= len(listed_securities),
+            diagnostics=((self._universe_limitation(),) if offset == 0 else ()),
         )
 
     def fetch_records(
@@ -487,10 +508,6 @@ class FmpProvider:
 
         outcomes: dict[str, _SymbolOutcome] = dict(cached_outcomes)
         if outstanding:
-            first_symbol = outstanding[0]
-            first_profile = self._get_one(
-                "profile", {"symbol": first_symbol}, active_credential, FmpProfileDto
-            )
             quotes, quote_diagnostics = self._fetch_quotes(outstanding, active_credential)
             with ThreadPoolExecutor(max_workers=self._settings.maximum_concurrency) as executor:
                 futures: dict[Future[_SymbolOutcome], str] = {}
@@ -502,7 +519,6 @@ class FmpProvider:
                             request,
                             active_credential,
                             observed_at,
-                            first_profile if symbol == first_symbol else None,
                             quotes.get(symbol),
                         )
                     ] = symbol
@@ -620,11 +636,11 @@ class FmpProvider:
         request: ProviderFetchRequest,
         credential: SecretValue,
         observed_at: datetime,
-        profile: FmpProfileDto | None,
         quote: FmpQuoteDto | None,
     ) -> _SymbolOutcome:
         diagnostics: list[ProviderDiagnostic] = []
-        if profile is None:
+        profile: FmpProfileDto | None = None
+        if self._profile_required(request, quote):
             profile = self._get_one("profile", {"symbol": symbol}, credential, FmpProfileDto)
         if profile is None and quote is None:
             return self._failure_outcome(
@@ -682,6 +698,21 @@ class FmpProvider:
             statements=tuple(statements),
             history=history,
             diagnostics=tuple(diagnostics),
+        )
+
+    @staticmethod
+    def _profile_required(
+        request: ProviderFetchRequest,
+        quote: FmpQuoteDto | None,
+    ) -> bool:
+        """Fetch a per-symbol profile only when the requested data cannot use the batch quote."""
+
+        if quote is None:
+            return True
+        if request.required_metrics & PROFILE_CLASSIFICATION_METRICS:
+            return True
+        return bool(
+            request.required_metrics & AVERAGE_VOLUME_METRICS and quote.average_volume is None
         )
 
     def _fetch_optional_payload(
@@ -808,6 +839,8 @@ class FmpProvider:
                     FmpQuoteDto,
                 )
             except ProviderAuthenticationError:
+                rejected_symbols: list[str] = []
+                credential_validated_by_quote = False
                 for symbol in batch:
                     try:
                         quote = self._get_one(
@@ -817,20 +850,31 @@ class FmpProvider:
                             FmpQuoteDto,
                         )
                     except ProviderAuthenticationError:
-                        diagnostics.append(
-                            ProviderDiagnostic(
-                                provider_id="fmp",
-                                code=ProviderDiagnosticCode.CAPABILITY_UNAVAILABLE,
-                                message=(
-                                    "Quote access is unavailable for the current provider account."
-                                ),
-                                symbol=symbol,
-                                capability=ProviderFeature.QUOTE_DATA.value,
-                            )
-                        )
+                        rejected_symbols.append(symbol)
                     else:
+                        credential_validated_by_quote = True
                         if quote is not None:
                             quotes[quote.symbol.upper()] = quote
+                if rejected_symbols and not credential_validated_by_quote:
+                    # FMP uses 403 for both an invalid key and subscription restrictions. Probe
+                    # one profile only after every quote route rejected the request so successful
+                    # batch-quote screens never pay a per-symbol credential-validation cost.
+                    self._get_one(
+                        "profile",
+                        {"symbol": batch[0]},
+                        credential,
+                        FmpProfileDto,
+                    )
+                diagnostics.extend(
+                    ProviderDiagnostic(
+                        provider_id="fmp",
+                        code=ProviderDiagnosticCode.CAPABILITY_UNAVAILABLE,
+                        message="Quote access is unavailable for the current provider account.",
+                        symbol=symbol,
+                        capability=ProviderFeature.QUOTE_DATA.value,
+                    )
+                    for symbol in rejected_symbols
+                )
                 continue
             except ProviderRateLimitError:
                 diagnostics.extend(
@@ -1052,6 +1096,23 @@ class FmpProvider:
     def _fixed_limitations() -> tuple[ProviderCapabilityLimitation, ...]:
         return (
             ProviderCapabilityLimitation(
+                feature=ProviderFeature.SECURITY_UNIVERSE,
+                reason=CapabilityLimitationReason.UNVERIFIED,
+                message=(
+                    "The provider-defined listed-stocks universe is global and is not a complete "
+                    "U.S. common-stock contract."
+                ),
+            ),
+            ProviderCapabilityLimitation(
+                feature=ProviderFeature.FUNDAMENTAL_RATIOS,
+                reason=CapabilityLimitationReason.UNVERIFIED,
+                metrics=tuple(sorted(RATIO_METRICS | KEY_METRICS)),
+                message=(
+                    "TTM endpoints may not expose an upstream as-of timestamp; retrieval time "
+                    "does not prove freshness."
+                ),
+            ),
+            ProviderCapabilityLimitation(
                 feature=ProviderFeature.TECHNICAL_INPUT_DATA,
                 reason=CapabilityLimitationReason.NOT_EXPOSED,
                 metrics=tuple(sorted(UNSUPPORTED_METRICS)),
@@ -1112,6 +1173,18 @@ class FmpProvider:
                     symbol=symbol,
                 ),
             ),
+        )
+
+    @staticmethod
+    def _universe_limitation() -> ProviderDiagnostic:
+        return ProviderDiagnostic(
+            provider_id="fmp",
+            code=ProviderDiagnosticCode.UNIVERSE_LIMITATION,
+            message=(
+                "FMP listed-stocks is provider-defined and global; it is not guaranteed to be "
+                "a complete U.S. common-stock universe."
+            ),
+            capability=ProviderFeature.SECURITY_UNIVERSE.value,
         )
 
     @staticmethod

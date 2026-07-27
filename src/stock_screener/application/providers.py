@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 
 from stock_screener.application.context import SessionState
 from stock_screener.application.credentials import CredentialManager
@@ -32,6 +33,9 @@ from stock_screener.domain.providers import (
     ProviderFetchRequest,
     ProviderUsage,
 )
+from stock_screener.utilities.clock import Clock, SystemClock
+
+DEFAULT_CAPABILITY_CACHE_TTL = timedelta(minutes=5)
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +58,15 @@ class ProviderSelection:
     credential_status: CredentialStatus
 
 
+@dataclass(frozen=True, slots=True)
+class _CapabilityCacheEntry:
+    """One secret-free account-capability snapshot for the current process."""
+
+    credential_generation: int
+    expires_at: datetime
+    capabilities: ProviderCapabilities
+
+
 class ProviderService:
     """Coordinate providers without leaking adapter exceptions or API fields."""
 
@@ -61,9 +74,17 @@ class ProviderService:
         self,
         registry: ProviderRegistry,
         credentials: CredentialManager,
+        *,
+        clock: Clock | None = None,
+        capability_cache_ttl: timedelta = DEFAULT_CAPABILITY_CACHE_TTL,
     ) -> None:
+        if capability_cache_ttl <= timedelta(0):
+            raise ValueError("capability cache TTL must be positive")
         self._registry = registry
         self._credentials = credentials
+        self._clock = clock or SystemClock()
+        self._capability_cache_ttl = capability_cache_ttl
+        self._capability_cache: dict[str, _CapabilityCacheEntry] = {}
 
     def providers(self) -> tuple[ProviderDescriptor, ...]:
         return tuple(provider.descriptor() for provider in self._registry.all())
@@ -100,14 +121,23 @@ class ProviderService:
     ) -> tuple[ProviderCapabilities, CapabilityAssessment]:
         provider = self.active_provider(state)
         capabilities = (
-            self._safe_discover(provider, self._optional_credential_for(provider))
+            self._discover_account_capabilities(
+                provider,
+                self._optional_credential_for(provider),
+                force=True,
+            )
             if refresh
             else self._safe_capabilities(provider)
         )
         return capabilities, assess_filter_capabilities(state.active_filters, capabilities)
 
     def ensure_filter_compatibility(self, state: SessionState) -> CapabilityAssessment:
-        _, assessment = self.capabilities(state, refresh=True)
+        provider = self.active_provider(state)
+        capabilities = self._discover_account_capabilities(
+            provider,
+            self._optional_credential_for(provider),
+        )
+        assessment = assess_filter_capabilities(state.active_filters, capabilities)
         if not assessment.is_compatible:
             raise ProviderCapabilityError
         return assessment
@@ -129,13 +159,17 @@ class ProviderService:
             credential = SecretValue(secret)
         except ValueError:
             raise CredentialInputError from None
-        return self._credentials.set(descriptor.provider_id, credential)
+        status = self._credentials.set(descriptor.provider_id, credential)
+        self._capability_cache.pop(descriptor.provider_id, None)
+        return status
 
     def remove_credential(self, state: SessionState) -> CredentialStatus:
         descriptor = self.active_provider(state).descriptor()
         if not descriptor.requires_api_key:
             raise CredentialNotRequiredError
-        return self._credentials.remove(descriptor.provider_id)
+        status = self._credentials.remove(descriptor.provider_id)
+        self._capability_cache.pop(descriptor.provider_id, None)
+        return status
 
     def test_credential(self, state: SessionState) -> CredentialValidation:
         provider = self.active_provider(state)
@@ -145,6 +179,7 @@ class ProviderService:
         lookup = self._credentials.get(descriptor.provider_id)
         if lookup.credential is None:
             raise CredentialMissingError
+        self._capability_cache.pop(descriptor.provider_id, None)
         return self._safe_validate(provider, lookup.credential)
 
     def usage(self, state: SessionState) -> ProviderUsage:
@@ -191,7 +226,7 @@ class ProviderService:
 
         provider = self.active_provider(state)
         credential = self._credential_for(provider)
-        capabilities = self._safe_discover(provider, credential)
+        capabilities = self._discover_account_capabilities(provider, credential)
         return PreparedProvider(
             provider=provider,
             capabilities=capabilities,
@@ -220,6 +255,32 @@ class ProviderService:
         if not descriptor.requires_api_key:
             return None
         return self._credentials.get(descriptor.provider_id).credential
+
+    def _discover_account_capabilities(
+        self,
+        provider: MarketDataProvider,
+        credential: SecretValue | None,
+        *,
+        force: bool = False,
+    ) -> ProviderCapabilities:
+        provider_id = provider.descriptor().provider_id
+        generation = self._credentials.generation(provider_id)
+        now = self._clock.now()
+        cached = self._capability_cache.get(provider_id)
+        if (
+            not force
+            and cached is not None
+            and cached.credential_generation == generation
+            and cached.expires_at > now
+        ):
+            return cached.capabilities
+        capabilities = self._safe_discover(provider, credential)
+        self._capability_cache[provider_id] = _CapabilityCacheEntry(
+            credential_generation=generation,
+            expires_at=now + self._capability_cache_ttl,
+            capabilities=capabilities,
+        )
+        return capabilities
 
     @staticmethod
     def _safe_capabilities(provider: MarketDataProvider) -> ProviderCapabilities:

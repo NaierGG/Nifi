@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -104,6 +105,72 @@ def test_provider_service_requires_active_provider_and_key() -> None:
         service.test_credential(selected)
     with pytest.raises(CredentialMissingError):
         service.usage(selected)
+
+
+class MutableClock:
+    """Small deterministic clock for process-local capability cache expiry."""
+
+    def __init__(self) -> None:
+        self.value = datetime(2026, 7, 27, tzinfo=UTC)
+
+    def now(self) -> datetime:
+        return self.value
+
+
+def test_screening_capabilities_are_cached_by_credential_generation_and_ttl() -> None:
+    provider = KeyedTestProvider()
+    manager = credential_manager()
+    clock = MutableClock()
+    service = ProviderService(
+        ProviderRegistry((provider,)),
+        manager,
+        clock=clock,
+        capability_cache_ttl=timedelta(minutes=5),
+    )
+    state = service.select(SessionState(), "keyed").state
+    service.set_credential(state, EXPECTED_TEST_KEY)
+
+    first = service.prepare_screening(state)
+    second = service.prepare_screening(state)
+
+    assert first.capabilities == second.capabilities
+    assert provider.discovery_calls == 1
+
+    service.set_credential(state, f"{EXPECTED_TEST_KEY}-replacement")
+    service.prepare_screening(state)
+    assert provider.discovery_calls == 2
+
+    clock.value += timedelta(minutes=6)
+    service.prepare_screening(state)
+    assert provider.discovery_calls == 3
+
+
+def test_explicit_capability_report_forces_a_fresh_account_probe() -> None:
+    provider = KeyedTestProvider()
+    manager = credential_manager()
+    service = ProviderService(ProviderRegistry((provider,)), manager)
+    state = service.select(SessionState(), "keyed").state
+    service.set_credential(state, EXPECTED_TEST_KEY)
+
+    service.capabilities(state, refresh=True)
+    service.capabilities(state, refresh=True)
+
+    assert provider.discovery_calls == 2
+
+
+def test_credential_test_invalidates_cached_account_capabilities() -> None:
+    provider = KeyedTestProvider()
+    manager = credential_manager()
+    service = ProviderService(ProviderRegistry((provider,)), manager)
+    state = service.select(SessionState(), "keyed").state
+    service.set_credential(state, EXPECTED_TEST_KEY)
+
+    service.prepare_screening(state)
+    validation = service.test_credential(state)
+    service.prepare_screening(state)
+
+    assert validation.state.value == "valid"
+    assert provider.discovery_calls == 2
 
 
 def test_provider_exception_translation_has_no_leaky_context() -> None:

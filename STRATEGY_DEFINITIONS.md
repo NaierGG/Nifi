@@ -20,6 +20,10 @@ score confidence/input-coverage indicator, not a probability. Risk warnings are 
 score. `STALE_DATA_USED`, `MISSING_DATA_INCLUDED`, and the general `risk-warnings-v1` rules in
 `ANALYTICS_MODEL.md` are generated in addition to the strategy rules below.
 
+All `1.0.0` scores are transparent deterministic research heuristics. They have not been
+empirically validated as forecasts of future returns and must not be described as investment
+recommendations. Recalibration or a change in factor basis requires a new version.
+
 ## Rapid Movers 1.0.0
 
 Score: Momentum Score `1.0.0`.

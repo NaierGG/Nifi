@@ -7,7 +7,7 @@
 - API generation: current FMP stable API
 - Base URL: `https://financialmodelingprep.com/stable/`
 - Authentication: the API key is sent only in the HTTPS `apikey` request header. Query-string authentication is not used because URLs are more likely to be retained by intermediaries.
-- Review date: 2026-07-21
+- Review date: 2026-07-27
 
 The implementation was checked against FMP's [stable API reference](https://site.financialmodelingprep.com/developer/docs/stable), [stable API quickstart and error guidance](https://site.financialmodelingprep.com/developer/docs), [changelog](https://site.financialmodelingprep.com/developer/docs/changelog), and current official field guides for [quotes](https://site.financialmodelingprep.com/education/index-articles/instant-stock-intelligence-a-comprehensive-guide-to-fmps-quote-api), [TTM ratios](https://site.financialmodelingprep.com/how-to/beyond-pe-screening-scoring-and-ranking-stocks-with-fmp-ttm-ratios-api), and [income statements](https://site.financialmodelingprep.com/how-to/fundamentals-at-your-fingertips-fmp-income-statement-api-essentials). FMP plans, endpoint entitlements, history depth, and quotas can vary by account and can change. Static adapter capabilities therefore mean “implemented by this adapter,” while `/provider capabilities` performs an explicit account probe.
 
@@ -19,9 +19,9 @@ No licensed FMP response is committed. `tests/fixtures/fmp/` contains minimized,
 |---|---|---|
 | `stock-list` | Listed-security universe, normalized-cache backed and exposed as bounded cursor pages | `SecurityIdentity` |
 | `company-screener` | Safe provider-side subset of prefilters | `SecurityIdentity` candidates |
-| `profile?symbol=` | Identity, classification, reported currency, price/market-cap fallback, average volume, and credential validation | `SecurityIdentity`, profile-derived observations |
+| `profile?symbol=` | On-demand identity/classification and reported-currency enrichment; price/market-cap/average-volume fallback; credential validation | `SecurityIdentity`, profile-derived observations |
 | `quote?symbol=` | Account capability probe and fallback when batch quote access is unavailable | Quote observations |
-| `batch-quote?symbols=` | Bounded quote batches, maximum 100 by default | Quote observations |
+| `batch-quote?symbols=` | Bounded quote batches, maximum 100 by default; primary source for quote-only screening plans | Quote observations |
 | `ratios-ttm?symbol=` | Valuation, margins, current ratio, leverage, and coverage | TTM fundamental observations |
 | `key-metrics-ttm?symbol=` | EV/EBITDA, returns, and FCF yield | TTM fundamental observations |
 | `income-statement?symbol=&period=annual&limit=` | Reported annual income data and comparable YoY growth | Statement snapshots and observations |
@@ -61,7 +61,7 @@ Provider field aliases are accepted only inside `providers/fmp/`; none cross int
 | `price` | quote `price`, fallback profile `price` | Raw decimal currency/share; never abbreviated |
 | `market_cap` | quote/profile `marketCap`, legacy documented profile alias `mktCap` | Raw decimal currency; no K/M/B scaling |
 | `volume` | quote `volume` | Integer raw shares |
-| `average_volume` | profile `averageVolume`, legacy documented alias `volAvg` | Integer raw shares |
+| `average_volume` | batch/single quote `avgVolume` or `averageVolume`; fallback profile `averageVolume` or legacy documented alias `volAvg` | Integer raw shares |
 | `relative_volume` | mapped volume / mapped average volume | Exact decimal; missing for zero/unavailable denominator |
 | `dollar_volume` | mapped price × mapped volume | Exact decimal in the mapped profile currency |
 | `daily_change_pct` | quote `changePercentage` | FMP percentage points divided by 100; `2.5` becomes canonical `0.025` |
@@ -98,6 +98,13 @@ FMP does not document a direct current stable forward-P/E field. `forward_pe` is
 
 - Absent fields become missing observations with a canonical reason, never zero.
 - Invalid numeric JSON (`NaN`, infinity), non-array roots, invalid DTOs, missing required identity exchange, and overlarge responses are rejected safely.
+- Successful batch quotes do not trigger a per-symbol profile request. A profile is requested only
+  when a requested classification is absent from the universe identity, average volume is required
+  but absent from the quote, or both quote and profile fallback data are needed.
+- If batch quote access returns 403, bounded single-symbol quote fallback is attempted. Only when
+  every quote route rejects the request is one profile request used to distinguish an invalid
+  credential from a quote-subscription limitation. The adapter never performs a profile request
+  merely to validate an already successful quote batch.
 - After a profile request validates the credential, a 403 from another endpoint is treated as an account/subscription capability gap. The adapter continues independent endpoint work and returns any canonical subset it can support.
 - Authentication failure on the initial profile probe remains `E_PROVIDER_AUTH` and is not retried.
 - 429 and transient failures follow the bounded HTTP policy. Per-symbol failures produce sanitized partial diagnostics rather than “zero matches.”
@@ -107,12 +114,24 @@ FMP does not document a direct current stable forward-P/E field. `forward_pe` is
 
 - Maximum fetch request: 250 unique validated symbols.
 - Default quote batch: 100 symbols.
+- A quote/liquidity-only fetch of up to 100 symbols requires one successful batch-quote request
+  when the response supplies every requested quote field. Provider request-budget tests enforce
+  this plan and ensure no hidden profile N+1 path returns.
+- Account capability discovery is cached in process for five minutes and keyed by provider plus an
+  opaque credential generation. Credential replacement/removal/test invalidates the snapshot;
+  explicit `/provider capabilities` always probes again. No credential or derivative is cached.
 - Default per-provider concurrency: 2 workers; configurable only within 1–8.
 - Request starts are paced through a provider-instance gate; HTTP retries are bounded to 1–5 attempts.
 - Decoded response content is streamed through the configured 25,000,000-byte adapter limit before
   JSON materialization; JSON array roots are additionally bounded at 100,000 items and excessive
   nesting/recursion is translated to a malformed-response error.
 - History always requires explicit `from` and `to` bounds.
+- `stock-list` is a provider-defined global listed-security feed, not a guaranteed complete U.S.
+  common-stock universe. The first universe page carries a structured limitation diagnostic and
+  FMP screens render it prominently. No country/exchange/security-type completeness is inferred.
+- TTM endpoints do not always expose an upstream observation timestamp. In that case the
+  retrieval time remains an observation watermark, not proof that the underlying TTM values are
+  fresh; the capability report discloses this limitation.
 - Successful normalized records use injected provider/schema/fetch-plan cache keys. Full enrichment plans additionally cache canonical statement snapshots and explicitly bounded canonical history, allowing a later adapter instance to reuse them without repeating calls. The adapter's no-op default preserves isolated construction, while production bootstrap injects the Phase 8 SQLite cache.
 - Cache categories use the Phase 8 TTL contract: universe 24 hours, statements/ratios/history 24 hours, quote-oriented records 5 minutes, and profiles 7 days. Only currently integrated resource types create entries; no raw response, DTO, header, URL, credential, or account metadata is cached.
 - A provider request with `refresh=true` bypasses compatible normalized universe, record,

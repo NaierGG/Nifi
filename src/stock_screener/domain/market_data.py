@@ -162,6 +162,7 @@ class ProviderDiagnosticCode(StrEnum):
     PROVIDER_FAILURE = "provider_failure"
     RATE_LIMITED = "rate_limited"
     CACHE_HIT = "cache_hit"
+    UNIVERSE_LIMITATION = "universe_limitation"
 
 
 class ProviderDiagnostic(BaseModel):

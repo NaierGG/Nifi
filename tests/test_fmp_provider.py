@@ -14,7 +14,6 @@ from stock_screener.application.filters import FilterService
 from stock_screener.domain.credentials import SecretValue
 from stock_screener.domain.errors import (
     ProviderAuthenticationError,
-    ProviderMalformedResponseError,
 )
 from stock_screener.domain.market_data import (
     FinancialStatementType,
@@ -217,8 +216,10 @@ def test_stock_list_is_locally_paginated_without_repeating_the_upstream_call() -
     assert tuple(item.symbol for item in first.securities) == ("AAA", "BBB")
     assert first.next_cursor == "2"
     assert first.is_complete is False
+    assert first.diagnostics[0].code is ProviderDiagnosticCode.UNIVERSE_LIMITATION
     assert tuple(item.symbol for item in second.securities) == ("CCC",)
     assert second.is_complete is True
+    assert second.diagnostics == ()
     assert sum(request.url.path.endswith("stock-list") for request in api.requests) == 1
     adapter.close()
 
@@ -262,6 +263,50 @@ def test_missing_fields_remain_explicit_missing_observations() -> None:
     adapter.close()
 
 
+def test_quote_only_batch_has_no_per_symbol_profile_requests() -> None:
+    api = FixtureApi()
+    api.body_by_endpoint["batch-quote"] = b"""[
+        {"symbol":"AAA","exchange":"NYSE","price":10,"volume":1000},
+        {"symbol":"BBB","exchange":"NASDAQ","price":20,"volume":2000},
+        {"symbol":"CCC","exchange":"NYSE","price":30,"volume":3000}
+    ]"""
+    adapter = provider(api)
+
+    result = adapter.fetch_records(
+        ProviderFetchRequest(
+            symbols=("AAA", "BBB", "CCC"),
+            required_metrics=frozenset({"price", "volume"}),
+        ),
+        credential(),
+    )
+
+    assert result.status is ProviderFetchStatus.COMPLETE
+    assert len(result.records) == 3
+    assert sum(request.url.path.endswith("batch-quote") for request in api.requests) == 1
+    assert not any(request.url.path.endswith("profile") for request in api.requests)
+    assert not any(request.url.path.endswith("/quote") for request in api.requests)
+    adapter.close()
+
+
+def test_batch_quote_average_volume_avoids_profile_for_relative_volume() -> None:
+    api = FixtureApi()
+    adapter = provider(api)
+
+    result = adapter.fetch_records(
+        ProviderFetchRequest(
+            symbols=("AAPL",),
+            required_metrics=frozenset({"relative_volume"}),
+        ),
+        credential(),
+    )
+
+    relative_volume = result.records[0].market.relative_volume
+    assert relative_volume is not None
+    assert relative_volume.value == Decimal("1.5")
+    assert not any(request.url.path.endswith("profile") for request in api.requests)
+    adapter.close()
+
+
 def test_negative_pe_is_not_a_usable_low_valuation() -> None:
     api = FixtureApi()
     api.body_by_endpoint["ratios-ttm"] = b'[{"symbol":"AAPL","priceToEarningsRatioTTM":-5}]'
@@ -281,7 +326,8 @@ def test_negative_pe_is_not_a_usable_low_valuation() -> None:
 
 def test_invalid_key_is_not_retried_and_is_safely_reported() -> None:
     api = FixtureApi()
-    api.status_by_endpoint["profile"] = 403
+    for endpoint in ("batch-quote", "quote", "profile"):
+        api.status_by_endpoint[endpoint] = 403
     adapter = provider(api, attempts=3)
 
     validation = adapter.validate_api_key(credential())
@@ -294,7 +340,7 @@ def test_invalid_key_is_not_retried_and_is_safely_reported() -> None:
             credential(),
         )
     assert TEST_KEY not in str(captured.value)
-    assert len(api.requests) == 2
+    assert len(api.requests) == 4
     adapter.close()
 
 
@@ -403,19 +449,24 @@ def test_batch_quote_subscription_gap_falls_back_to_bounded_single_quotes() -> N
     adapter.close()
 
 
-def test_malformed_root_response_is_rejected_without_payload_detail() -> None:
+def test_malformed_profile_is_a_sanitized_failed_symbol_result() -> None:
     api = FixtureApi()
     api.body_by_endpoint["profile"] = b'{"unexpected":"object"}'
     adapter = provider(api)
 
-    with pytest.raises(ProviderMalformedResponseError) as captured:
-        adapter.fetch_records(
-            ProviderFetchRequest(symbols=("AAPL",), required_metrics=frozenset({"price"})),
-            credential(),
-        )
+    result = adapter.fetch_records(
+        ProviderFetchRequest(
+            symbols=("AAPL",),
+            required_metrics=frozenset({"price", "country"}),
+        ),
+        credential(),
+    )
 
-    assert TEST_KEY not in str(captured.value)
-    assert "unexpected" not in str(captured.value)
+    assert result.status is ProviderFetchStatus.FAILED
+    assert result.records == ()
+    assert result.diagnostics[0].code is ProviderDiagnosticCode.MALFORMED_RESPONSE
+    assert TEST_KEY not in str(result)
+    assert "unexpected" not in str(result)
     adapter.close()
 
 
@@ -425,7 +476,10 @@ def test_nonstandard_minor_unit_currency_is_not_treated_as_iso_major_currency() 
     adapter = provider(api)
 
     result = adapter.fetch_records(
-        ProviderFetchRequest(symbols=("AAPL",), required_metrics=frozenset({"price"})),
+        ProviderFetchRequest(
+            symbols=("AAPL",),
+            required_metrics=frozenset({"price", "country"}),
+        ),
         credential(),
     )
 

@@ -2,8 +2,9 @@
 
 ## Supported state
 
-The project has a verified Windows-friendly MVP candidate (`1.0.0`) but has not released a signed,
-supported production artifact. Implementation is complete through Phase 10: read-only provider acquisition, local screening/analytics, result/detail
+The project has a verified Windows-friendly MVP (`1.1.0`) with Guided/Advanced interaction and a
+context-aware command palette, but has not released a signed, supported production artifact.
+Implementation remains read-only: provider acquisition, local screening/analytics, result/detail
 views, secret-free presets/history, hardened atomic local exports, normalized provider caching,
 bounded untrusted inputs, and redacted rotating local diagnostics. It has no trade, brokerage,
 order, or recommendation path.
@@ -24,6 +25,8 @@ Never use a real provider credential in a reproduction. Use a clearly synthetic 
 - API keys must not be accepted through command arguments, `.env` files, configuration, presets, logs, or exports.
 - Production credential storage uses the credential-store boundary and OS keyring/Windows Credential Manager. If unavailable, only explicitly labeled ephemeral session memory is permitted; plaintext-file fallback is prohibited.
 - Provider traffic requires HTTPS certificate and hostname verification.
+- Provider traffic ignores ambient proxy environment variables until an explicit enterprise
+  proxy/custom-CA policy is reviewed; there is no TLS-disable fallback.
 - The FMP adapter sends its key only in an HTTPS header, bounds requests/responses/concurrency, and never persists raw provider payloads.
 - Raw authorization headers, provider payloads, signed URLs, and secret input must never be logged.
 - Presets/history/exports use explicit allow-listed schemas, and cache storage accepts only

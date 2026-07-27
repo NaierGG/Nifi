@@ -203,7 +203,7 @@ Tests must not assume POSIX signals, permissions, separators, home paths, atomic
 - Synthetic instruments are clearly fictional. Provider fixtures remove personal/account/secret data.
 - Decimal contexts, sort locale, timezone, and encoding are explicit.
 - Network is denied in unit/contract/integration suites except opt-in live smoke.
-- Phase 5 FMP and HTTP tests use HTTPX `MockTransport` plus minimized sanitized synthetic fixtures to assert endpoint mapping, percentage/ratio normalization, timestamps/fiscal periods/currencies, pagination, safe prefilters, batching fallback, cache reuse, partial results, subscription gaps, timeouts, retry/response-size bounds, authentication non-retry, rate-limit translation, redirects, and secret redaction without live network access.
+- Phase 5 FMP and HTTP tests use HTTPX `MockTransport` plus minimized sanitized synthetic fixtures to assert endpoint mapping, percentage/ratio normalization, timestamps/fiscal periods/currencies, pagination, safe prefilters, batching fallback, cache reuse, partial results, subscription gaps, timeouts, retry/response-size bounds, authentication non-retry, rate-limit translation, redirects, and secret redaction without live network access. Request-budget regressions assert that a successful quote-only batch does not perform profile N+1 calls, capability discovery honors its credential-generation/TTL cache, and hostile ambient SOCKS proxy variables cannot break client construction.
 - A manual FMP integration smoke is opt-in only: select `fmp`, enter the key through `/apikey set`, then run `/provider probe <symbol>`. It is excluded from the automated suite and must never record a credential or licensed response.
 - Temporary paths are isolated and cleaned; failed tests preserve a sanitized artifact path when useful.
 
@@ -264,3 +264,17 @@ The layout test asserts that cursor-relative completion floats are removed, the 
 the row above the prompt, and black/white/current-selection style rules are explicit. Credential
 shell tests cover registry-derived provider choices, invalid-choice retry, no-prior-selection
 setup, cancel/Ctrl+C rollback, hidden secret input, replacement, and non-disclosure.
+
+## 12. Audit-hardening regression boundary
+
+Post-1.1 audit regressions cover:
+
+- FMP quote-only request counts, optional quote average-volume mapping, profile fallback, global
+  universe limitation diagnostics, and subscription/authentication fallback;
+- process-local capability reuse, forced explicit refresh, credential-generation invalidation, and
+  TTL expiry without storing a credential;
+- canonical identity preservation when quote-only records enrich a richer universe identity;
+- 80-column compact run rendering without numeric ellipsis, prominent universe warnings, and
+  explicit experimental-score disclosure;
+- startup with malformed/unavailable ambient SOCKS proxy configuration while TLS verification and
+  all existing transport bounds remain enabled.

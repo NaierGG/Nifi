@@ -82,6 +82,7 @@ class TerminalShell:
         self._provider_service = ProviderService(
             context.provider_registry,
             context.credential_manager,
+            clock=context.clock,
         )
         self._screening_service = ScreeningService(
             self._provider_service,
