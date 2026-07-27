@@ -37,7 +37,7 @@ def test_console_startup_in_deterministic_demo(
     assert "Choose a data source" in output
     assert "Rapid Movers default conditions" in output
     assert "Screen complete" in output
-    assert "Detail: MOVE" in output
+    assert "MOVE details" in output
     assert "NIFI HOME" in output
     assert "Goodbye." in output
 

@@ -149,9 +149,11 @@ Ctrl+Space, completion navigation, and history navigation are key bindings of th
 not alter the parser or application state.
 
 The completion menu is a normal conditional layout row placed before the prompt row, rather than a
-cursor-relative float. This guarantees that suggestions render above the input and align to the
-left/full available width. Its explicit style is black with white text and a dark-gray selected
-row; failure anywhere in enhanced-reader construction still selects the basic reader.
+cursor-relative float. A dedicated completion control pads every normal and selected row to the
+layout width, so the black/white palette and dark-gray selection occupy the full terminal width
+above the prompt. Failure anywhere in enhanced-reader construction still selects the basic reader.
+`PromptToolkitCommandReader` uses a second, non-history prompt session for menu choices and
+confirmations; only complete slash-command input reaches bounded command history.
 
 `/apikey set` is CLI orchestration over public provider descriptors and existing provider/
 credential services. It lists only registered descriptors with `requires_api_key=true`, collects a
@@ -373,9 +375,18 @@ Imports are enforced with architecture tests. Registry construction occurs in bo
 Guided UX is adapter-layer orchestration over existing application services, not a second
 screening path. `GuidedFlow` reads only through `CommandReader`, renders only through
 `TerminalPort`, discovers providers and strategies from their registries, uses the existing
-credential/provider/strategy/screening/result services, and returns an immutable replacement
-`SessionState`. It never synthesizes slash-command strings. Wizard choices remain local until a
-provider and strategy action is validated; cancel, Ctrl+C, or failure returns the prior state.
+credential/provider/strategy/screening/result services, and returns immutable replacement state.
+Its persistent Home session is a CLI navigation state, not domain or global mutable state. It never
+synthesizes slash-command strings.
+
+The setup state machine is `data source -> credential validation/account capabilities -> supported
+strategy -> condition review -> run -> result review`. Live credentials are validated before
+strategy choice. Strategy availability is derived from the account capability snapshot; no
+provider call occurs while a user is typing. Setup choices remain local until a provider/strategy
+action is validated, and cancel, Ctrl+C, or failure restores the prior session. A successfully
+stored credential is an explicit secure-store side effect and is never copied into session state.
+Guided result browsing calls `ResultService` for immutable page/detail projections and uses compact
+TerminalPort methods rather than duplicating sorting or screening behavior.
 
 `UserPreferences` is an immutable domain value separate from immutable `ApplicationSettings`.
 `PreferenceService` owns validated name/value/reset behavior through a `PreferenceRepository`

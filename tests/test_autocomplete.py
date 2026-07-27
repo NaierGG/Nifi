@@ -12,7 +12,12 @@ from prompt_toolkit.completion import CompleteEvent
 from prompt_toolkit.document import Document
 from prompt_toolkit.input import DummyInput
 from prompt_toolkit.key_binding.key_processor import KeyPressEvent
-from prompt_toolkit.layout.containers import ConditionalContainer, FloatContainer, HSplit
+from prompt_toolkit.layout.containers import (
+    ConditionalContainer,
+    FloatContainer,
+    HSplit,
+    Window,
+)
 from prompt_toolkit.layout.menus import CompletionsMenu, MultiColumnCompletionsMenu
 from prompt_toolkit.output import DummyOutput
 from rich.console import Console
@@ -32,6 +37,7 @@ from stock_screener.cli.readers import (
     SafeBoundedHistory,
     SlashCommandCompleter,
     _command_key_bindings,
+    _FullWidthCompletionsMenuControl,
     _position_completion_menu_above,
     create_interactive_command_reader,
 )
@@ -271,6 +277,30 @@ def test_prompt_reader_uses_context_sanitizes_commands_and_hides_secrets(
     assert reader.read_secret("Secret: ") == "hidden-value"
 
 
+def test_numbered_choices_use_a_separate_non_history_prompt_session(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    created: list[dict[str, object]] = []
+
+    class FakeSession:
+        def __init__(self, **kwargs: object) -> None:
+            created.append(kwargs)
+
+        def prompt(self, prompt: str) -> str:
+            assert prompt == "Select: "
+            return "1"
+
+    history = SafeBoundedHistory()
+    monkeypatch.setattr("stock_screener.cli.readers.PromptSession", FakeSession)
+
+    reader = PromptToolkitCommandReader(history=history)
+
+    assert reader.read_choice("Select: ") == "1"
+    assert created[0]["history"] is history
+    assert "history" not in created[1]
+    assert history.entries() == ()
+
+
 def test_palette_key_bindings_cover_completion_and_history_navigation() -> None:
     calls: list[str] = []
 
@@ -330,7 +360,7 @@ def test_palette_is_anchored_above_left_with_black_and_white_style() -> None:
     )
     _position_completion_menu_above(session)
     stack = [session.layout.container]
-    top_menus: list[CompletionsMenu] = []
+    top_menus: list[Window] = []
     while stack:
         container = stack.pop()
         if isinstance(container, FloatContainer):
@@ -344,7 +374,10 @@ def test_palette_is_anchored_above_left_with_black_and_white_style() -> None:
             assert isinstance(container.content, HSplit)
             first = container.content.children[0]
             assert isinstance(first, ConditionalContainer)
-            assert isinstance(first.content, CompletionsMenu)
+            assert isinstance(first.content, Window)
+            assert isinstance(first.content.content, _FullWidthCompletionsMenuControl)
+            assert first.content.dont_extend_width() is False
+            assert first.content.width is not None
             top_menus.append(first.content)
         stack.extend(container.get_children())
 

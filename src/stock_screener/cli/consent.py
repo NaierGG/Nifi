@@ -49,7 +49,7 @@ class ConsentFlow:
         self._terminal.show_disclaimer(self._service.terms)
         while True:
             try:
-                response = reader.read_command(CONSENT_PROMPT)
+                response = reader.read_choice(CONSENT_PROMPT)
             except (EOFError, KeyboardInterrupt):
                 self._terminal.show_consent_required()
                 return False

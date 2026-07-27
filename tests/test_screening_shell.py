@@ -65,7 +65,7 @@ def test_declined_strategy_replacement_preserves_filters_and_session(
     assert "F1" in output
     assert "price" in output
     assert "No screening strategy is selected." in output
-    assert reader.prompts[2] == "Replace active filters with strategy defaults? [Yes/No]: "
+    assert reader.choice_prompts[0] == "Replace active filters with strategy defaults? [Yes/No]: "
 
 
 def test_invalid_confirmation_retries_then_loads_defaults(

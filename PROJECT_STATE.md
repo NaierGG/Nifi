@@ -2,6 +2,88 @@
 
 ## Current phase
 
+**Post-1.1 Guided UX and command-palette remediation: Complete**
+
+Completion date: 2026-07-27
+
+The application remains version `1.1.0`; strategy and score definitions remain `1.0.0`, and no
+persistence, history, cache, preset, or export schema changed.
+
+### Delivered
+
+- Replaced the one-time Guided welcome branch with a persistent numbered Guided Home. Returning
+  Guided users can start a screen, browse current results, open a selected ticker, enter Advanced
+  mode, or exit without slash commands.
+- Reworked `/start` into visible data-source, screening-goal, and review/run steps with back and
+  cancel actions, a current-choice summary, and plain provider mode descriptions.
+- Enforced live-provider sequencing: hidden key entry, immediate provider validation, cached
+  account-capability discovery, then a capability-aware strategy menu. Rejected credentials cannot
+  start strategy selection or scanning; retry, registered Demo fallback, and cancel are explicit.
+- Added disabled strategy entries with provider/account limitation reasons, an immediate scan-start
+  status, compact Guided result cards, numbered ticker selection, page navigation, and focused
+  detail that omits long irrelevant missing-data sections.
+- Removed the Guided default table's canonical implementation-field column and corrected
+  human-readable `between` condition grammar. Renamed the result leader to “First result” to avoid
+  recommendation-like wording.
+- Separated transient menu, consent, and confirmation input from slash-command history while
+  retaining the independent hidden secret-input path.
+- Replaced the autocomplete menu content with a dedicated full-width control. The non-floating
+  palette remains above the prompt; black/white normal rows and the selected highlight now pad to
+  the terminal's full available width.
+- Changed the complete Advanced detail renderer to use its compact layout at exactly 80 columns,
+  not only below 80 columns.
+- Updated `README.md`, `COMMAND_SPEC.md`, `ARCHITECTURE.md`, `SPEC.md`, `TEST_STRATEGY.md`, and
+  `AGENTS.md` to match the implemented interaction and security contracts.
+
+### Verification
+
+- Complete suite: 451 tests passed on Windows, CPython 3.12.13.
+- Branch-aware aggregate coverage: 90.26%, above the required 90%.
+- ResourceWarning-as-error suite: 451 tests passed with no resource warning.
+- Ruff formatting/lint and mypy checking passed for 130 source/test files.
+- Bandit reported no findings after removal of the one low-severity assertion finding.
+- Scoped detect-secrets returned an empty `results` object.
+- pip-audit reported no known vulnerabilities; the unpublished local
+  `stock-screener-cli 1.1.0` package was correctly skipped. `pip check` found no broken
+  requirements.
+- Deterministic Guided demo at an injected 80-column terminal exited 0, produced no line wider than
+  80 columns, and reached Guided Home, all three setup steps, scan start/completion, compact
+  results/detail, and safe exit.
+
+Exact successful commands:
+
+```powershell
+.venv\Scripts\python.exe -m ruff format .
+.venv\Scripts\python.exe -m ruff format --check .
+.venv\Scripts\python.exe -m ruff check .
+.venv\Scripts\python.exe -m mypy src tests
+.venv\Scripts\python.exe -m pytest -q
+.venv\Scripts\python.exe -W error::ResourceWarning -m pytest -q --no-cov
+.venv\Scripts\python.exe -m bandit -q -r src -f txt
+.venv\Scripts\python.exe -m detect_secrets scan --all-files --exclude-files '(^|[\\/])(\.venv|\.git|\.mypy_cache|\.pytest_cache|\.ruff_cache|\.pip-audit-cache)([\\/]|$)' .
+$env:PYTHONUTF8='1'; .venv\Scripts\python.exe -m pip_audit --local --progress-spinner off --cache-dir .pip-audit-cache
+.venv\Scripts\python.exe -m pip check
+```
+
+The 80-column manual verification used `main(["--demo"])` with an injected Rich
+`Console(width=80)` and fixed clock; it reported `status=0`, `lines=213`, and `max_width=80`.
+
+### Known limitations
+
+- No real FMP key/account was used. Key sequencing, rejection, fallback, and capability gating are
+  proven with synthetic providers; licensed-plan behavior remains provider/account dependent.
+- The scan-start card makes blocking work visible, but the provider/screening ports do not yet
+  expose trustworthy per-stage or percentage progress events.
+- A credential successfully stored during setup remains in the secure credential store if the user
+  later cancels the wizard. This is an explicit credential action independent from transactional
+  `SessionState`; it is never written to preferences, history, logs, or exports.
+- Full interactive palette keyboard and resize behavior still needs a wider manual matrix across
+  Windows 10/11 CMD, Windows PowerShell, PowerShell, code pages, and accessibility tools.
+- Guided custom-filter editing remains an Advanced-mode task. Localization, autocomplete for
+  arbitrary filter values, and live intraday monitoring remain outside this remediation.
+
+## Post-1.1 code/product audit hardening record (historical)
+
 **Post-1.1 code/product audit hardening: Complete**
 
 Completion date: 2026-07-27

@@ -219,14 +219,26 @@ class RichTerminalRenderer:
         """Render a reusable numbered menu."""
 
         content = Text()
+        if view.step:
+            content.append(f"{view.step}\n", style="bold cyan")
+        for item in view.summary:
+            content.append(f"{item}\n", style="dim")
+        if view.summary:
+            content.append("\n")
         for index, option in enumerate(view.options):
             if index:
                 content.append("\n")
-            content.append(f"[{option.number}] {option.label}\n", style="bold")
+            option_style = "bold" if option.enabled else "dim"
+            content.append(f"[{option.number}] {option.label}\n", style=option_style)
             if option.description:
-                content.append(f"    {option.description}\n")
+                content.append(f"    {option.description}\n", style=option_style)
+            if option.unavailable_reason:
+                content.append(
+                    f"    Unavailable: {option.unavailable_reason}\n",
+                    style="yellow",
+                )
         content.rstrip()
-        self._console.print(Panel(content, title=view.title, expand=False))
+        self._console.print(Panel(content, title=view.title, expand=True))
 
     def show_guided_selection_invalid(self, choices: tuple[int, ...]) -> None:
         allowed = "/".join(str(item) for item in choices)
@@ -242,12 +254,14 @@ class RichTerminalRenderer:
         table = Table(title=f"{strategy_name} default conditions")
         table.add_column("#", no_wrap=True)
         table.add_column("Condition")
-        table.add_column("Canonical field")
         for item in conditions:
+            if item.operator_text == "between":
+                description = f"{item.metric_label} is between {item.value_text}"
+            else:
+                description = f"{item.metric_label}: {item.value_text} {item.operator_text}"
             table.add_row(
                 str(item.position),
-                f"{item.metric_label}: {item.value_text} {item.operator_text}",
-                item.metric_name,
+                description,
             )
         self._console.print(table)
         if not conditions:
@@ -263,8 +277,30 @@ class RichTerminalRenderer:
             f"{summary.returned} returned using {summary.active_filter_count} condition(s)."
         )
         if summary.top_symbol is not None:
-            message += f" Highest-ranked: {summary.top_symbol}."
+            message += f" First result: {summary.top_symbol}."
         self._console.print(Panel(Text(message), title="Screen complete", expand=False))
+
+    def show_guided_run_started(
+        self,
+        *,
+        provider_name: str,
+        strategy_name: str,
+        active_filter_count: int,
+    ) -> None:
+        """Acknowledge a potentially slow provider operation before it starts."""
+
+        self._console.print(
+            Panel(
+                Text(
+                    f"Data source: {provider_name}\n"
+                    f"Screen: {strategy_name}\n"
+                    f"Conditions: {active_filter_count}\n\n"
+                    "Collecting and evaluating data. Press Ctrl+C to cancel safely."
+                ),
+                title="Screening",
+                expand=True,
+            )
+        )
 
     def show_guided_zero_results(self, *, active_filter_count: int) -> None:
         """Explain a successful zero-result run."""
@@ -274,11 +310,82 @@ class RichTerminalRenderer:
                 Text(
                     "No stocks matched the active conditions.\n"
                     f"Active conditions: {active_filter_count}.\n"
-                    "Review /filters or relax one condition before running again."
+                    "Try another screen or use Advanced mode to relax a condition."
                 ),
                 title="No matches",
-                expand=False,
+                expand=True,
             )
+        )
+
+    def show_guided_result_page(self, view: ResultPageView) -> None:
+        """Render a short, narrow-terminal-safe page for Guided mode."""
+
+        origin = (
+            "Saved historical snapshot — data was not refreshed."
+            if view.origin.value == "historical_snapshot"
+            else "Freshly completed screen."
+        )
+        self._console.print(
+            Text(
+                f"{origin} Page {view.page}/{view.total_pages}; {view.total_rows} total result(s).",
+                style=("yellow" if view.origin.value == "historical_snapshot" else "default"),
+            )
+        )
+        display_columns = tuple(item for item in view.columns if item not in {"rank", "symbol"})[:3]
+        for match in view.matches:
+            lines = []
+            if match.score is not None:
+                lines.append(f"Score: {self._formatter.format_score(match.score)}")
+            lines.extend(
+                f"{self._formatter.label(column)}: "
+                f"{self._result_value(match, column, view.number_format)}"
+                for column in display_columns
+            )
+            if match.risk_warnings:
+                lines.append(f"Risk notes: {len(match.risk_warnings)}")
+            self._console.print(
+                Panel(
+                    Text("\n".join(lines) or "No summary metrics available."),
+                    title=f"#{match.rank}  {match.stock.identity.symbol}",
+                    expand=True,
+                )
+            )
+
+    def show_guided_result_detail(self, view: ResultDetailView) -> None:
+        """Render only decision-useful populated fields in Guided mode."""
+
+        match = view.match
+        identity = match.stock.identity
+        lines = [
+            f"Company: {identity.name or 'Not available'}",
+            f"Exchange: {identity.exchange}",
+            f"Screen: {view.result.request.strategy_id} v{view.result.request.strategy_version}",
+            f"Rank: {match.rank}",
+            f"Score: {self._formatter.format_score(match.score)}",
+            f"Data as of: {self._match_as_of_text(match)}",
+        ]
+        columns = tuple(
+            item
+            for item in view.result.request.columns
+            if item not in {"rank", "symbol", "score", "score_coverage", "warnings"}
+        )[:6]
+        for column in columns:
+            lines.append(
+                f"{self._formatter.label(column)}: "
+                f"{self._result_value(match, column, view.number_format)}"
+            )
+        reasons = tuple(item.message for item in match.top_reasons)[:3]
+        if reasons:
+            lines.append("\nWhy it appeared:")
+            lines.extend(f"• {item}" for item in reasons)
+        warnings = tuple(item.message for item in match.risk_warnings)[:3]
+        if warnings:
+            lines.append("\nRisk notes:")
+            lines.extend(f"• {item}" for item in warnings)
+        else:
+            lines.append("\nRisk notes: none generated by the configured rules.")
+        self._console.print(
+            Panel(Text("\n".join(lines)), title=f"{identity.symbol} details", expand=True)
         )
 
     def show_next_actions(self, actions: tuple[str, ...], *, numbered: bool = False) -> None:
@@ -943,7 +1050,7 @@ class RichTerminalRenderer:
         match: ScreeningMatch,
         number_format: NumberFormat,
     ) -> None:
-        if self._console.width < 80:
+        if self._console.width <= 80:
             lines: list[str] = []
             for metric in metrics:
                 observation = observation_for(match.stock, metric)

@@ -70,7 +70,7 @@ def test_first_run_guided_selection_retries_and_is_not_repeated(
         application_context(console),
         preference_repository=repository,
     )
-    first = SequenceReader(("invalid", "1", "No", "/exit --yes"))
+    first = SequenceReader(("invalid", "1", "0", "Yes"))
 
     assert shell_for(context).run(first) == 0
     assert repository.load().preferences.interaction_mode is InteractionMode.GUIDED
@@ -79,10 +79,11 @@ def test_first_run_guided_selection_retries_and_is_not_repeated(
     assert "Welcome to Nifi." in stream.getvalue()
     assert "NIFI HOME" in stream.getvalue()
 
-    second = SequenceReader(("/exit --yes",))
+    second = SequenceReader(("0", "Yes"))
     assert shell_for(context).run(second) == 0
     assert "Select [1/2]: " not in second.prompts
     assert not any("Start a guided screen" in prompt for prompt in second.prompts)
+    assert "Select an action: " in second.choice_prompts
 
 
 def test_first_run_advanced_selection_skips_welcome(
@@ -345,9 +346,8 @@ def test_start_demo_run_results_detail_home_flow(
     output = stream.getvalue()
     assert "Undervalued default conditions" in output
     assert "Screen complete" in output
-    assert "Refreshed result" in output
-    assert "Detail:" in output
-    assert "NIFI HOME" in output
+    assert "Freshly completed screen" in output
+    assert "details" in output
 
 
 def test_start_can_load_defaults_and_choose_another_strategy(
@@ -387,7 +387,7 @@ def test_start_zero_results_has_no_fabricated_ticker(
             "1",
             "7",
             "1",
-            "3",
+            "1",
             "/exit",
         )
     )
@@ -426,6 +426,60 @@ def test_start_missing_credential_uses_hidden_input_without_leak(
     assert "ephemeral session memory" in stream.getvalue()
 
 
+def test_live_provider_validates_key_before_showing_strategy_menu(
+    console_capture: tuple[Console, StringIO],
+) -> None:
+    console, stream = console_capture
+    provider = KeyedTestProvider()
+    context = application_context(
+        console,
+        provider_registry=ProviderRegistry((DemoProvider(), provider)),
+    )
+    reader = SequenceReader(("/start", "2", "1", EXPECTED_TEST_KEY, "0", "/exit"))
+
+    assert shell_for(context).run(reader) == 0
+
+    output = stream.getvalue()
+    assert provider.validation_calls == 1
+    assert reader.secret_prompts == ["API key (input hidden): "]
+    assert output.index("API key test for provider keyed: valid.") < output.index(
+        "What kind of stocks do you want to find?"
+    )
+    assert EXPECTED_TEST_KEY not in output
+
+
+def test_rejected_live_key_can_fall_back_to_demo_before_strategy_choice(
+    console_capture: tuple[Console, StringIO],
+) -> None:
+    console, stream = console_capture
+    provider = KeyedTestProvider()
+    context = application_context(
+        console,
+        provider_registry=ProviderRegistry((DemoProvider(), provider)),
+    )
+    reader = SequenceReader(
+        (
+            "/start",
+            "2",
+            "1",
+            "synthetic-rejected-key",
+            "2",
+            "1",
+            "2",
+            "/exit",
+        )
+    )
+
+    assert shell_for(context).run(reader) == 0
+
+    output = stream.getvalue()
+    assert provider.validation_calls == 1
+    assert "API key test for provider keyed: rejected." in output
+    assert "The API key could not be validated" in output
+    assert "Selected provider: demo" in output
+    assert "synthetic-rejected-key" not in output
+
+
 def test_start_missing_credential_can_choose_demo_instead(
     console_capture: tuple[Console, StringIO],
 ) -> None:
@@ -452,6 +506,31 @@ def test_start_missing_credential_can_choose_demo_instead(
     assert "Loaded strategy: Rapid Movers" in output
     assert "Provider" in output
     assert "demo" in output
+
+
+def test_returning_guided_user_can_browse_without_slash_commands(
+    console_capture: tuple[Console, StringIO],
+) -> None:
+    console, stream = console_capture
+    guided = (
+        UserPreferences(mode_selected=True)
+        .with_value(PreferenceName.INTERACTION_MODE, InteractionMode.GUIDED)
+        .with_value(PreferenceName.CONFIRM_EXIT, False)
+    )
+    context = replace(
+        application_context(console),
+        preference_repository=MemoryPreferenceRepository(guided),
+    )
+    events = ("1", "1", "1", "1", "3", "2", "0", "0")
+
+    assert shell_for(context).run(SequenceReader(events)) == 0
+
+    output = stream.getvalue()
+    assert output.count("NIFI HOME") >= 2
+    assert "Guided Home" in output
+    assert "Browse results" in output
+    assert "Freshly completed screen" in output
+    assert all(not event.startswith("/") for event in events)
 
 
 def test_api_key_validation_failure_shows_contextual_actions(
@@ -490,7 +569,7 @@ def test_start_provider_failure_and_ctrl_c_preserve_prior_state(
         provider_registry=ProviderRegistry((DemoProvider(), _FailingCapabilitiesProvider())),
     )
 
-    assert shell_for(failing_context).run(SequenceReader(("/start", "/home", "/exit"))) == 0
+    assert shell_for(failing_context).run(SequenceReader(("/start", "2", "/home", "/exit"))) == 0
     assert "[E_PROVIDER_REQUEST]" in stream.getvalue()
     assert "Not selected" in stream.getvalue()
 
@@ -600,14 +679,14 @@ def test_first_time_guided_acceptance_flow_uses_only_numbered_setup(
     events = (
         "Yes",
         "1",
-        "Yes",
+        "1",
         "1",
         "4",
         "1",
         "1",
         "2",
         "3",
-        "/exit",
+        "0",
         "Yes",
     )
     reader = SequenceReader(events)
@@ -630,8 +709,8 @@ def test_first_time_guided_acceptance_flow_uses_only_numbered_setup(
     assert "Terms of Use version" in output
     assert "Undervalued default conditions" in output
     assert "Screen complete" in output
-    assert "Refreshed result" in output
-    assert "Detail:" in output
+    assert "Freshly completed screen" in output
+    assert "details" in output
     assert "NIFI HOME" in output
     assert all(
         not event.startswith(("/help", "/provider", "/filter", "/fields")) for event in events

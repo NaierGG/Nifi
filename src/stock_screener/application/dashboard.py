@@ -9,6 +9,7 @@ from stock_screener.application.context_models import HomeView, PromptView
 from stock_screener.application.providers import ProviderService
 from stock_screener.application.strategies import StrategyService
 from stock_screener.domain.credentials import CredentialState
+from stock_screener.domain.preferences import InteractionMode
 
 
 class DashboardService:
@@ -90,6 +91,9 @@ class DashboardService:
     @staticmethod
     def _next_actions(state: SessionState) -> tuple[str, ...]:
         if not state.preferences.show_next_actions:
+            return ()
+        if state.preferences.interaction_mode is InteractionMode.GUIDED:
+            # Guided Home is immediately followed by a numbered action menu.
             return ()
         if state.active_provider_id is None:
             return (

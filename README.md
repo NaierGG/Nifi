@@ -80,9 +80,9 @@ Terms version is remembered; a new version requires consent again. Rejecting doe
 acceptance record.
 
 After acceptance, a new installation asks once whether to use Guided or Advanced mode. Guided mode
-then offers a numbered setup that can select the offline Demo provider, choose a screening goal,
-review its conditions, run it, show results, and open the top-ranked stock without requiring metric
-names or provider commands. Preferences are stored separately from the Terms record.
+opens a persistent numbered Home screen. From there a user can start a screen, browse the current
+results, open a stock, switch to the Advanced command prompt, or exit without memorizing commands.
+Preferences are stored separately from the Terms record.
 
 ```text
 Choose how you want to use Nifi:
@@ -91,11 +91,15 @@ Choose how you want to use Nifi:
 [2] Advanced mode
 
 Select [1/2]: 1
-Start a guided screen now? [Yes/No]: Yes
+
+[1] Start a new stock screen
+[8] Advanced command prompt
+[0] Exit Nifi
 ```
 
-Returning users keep their selected interaction mode. Use `/start` at any time for the guided
-workflow, `/home` for a session dashboard, and `/settings` to change preferences.
+Returning Guided users reopen the numbered Home screen; returning Advanced users reopen the slash
+prompt. Use `/start` from Advanced mode to run the same guided workflow, `/home` for a read-only
+session dashboard, and `/settings` to change preferences.
 
 ## Terminal examples
 
@@ -172,6 +176,12 @@ provider account and may change. `/provider capabilities` reports observed accou
 labels unavailable information instead of guessing. Unsupported fields remain missing and
 incompatible filters are identified before an expensive scan.
 
+In `/start`, live providers follow a strict order: choose the provider, enter a missing key through
+the hidden prompt, validate it, discover account capabilities, and only then choose a screening
+goal. A rejected key cannot reach the strategy or scan step; the user can retry, use Demo, or
+cancel. Strategies unsupported by the selected provider/account are visibly disabled with a
+reason. Demo remains offline and needs no key.
+
 ## Slash-command reference
 
 Commands are entered inside the application and are never evaluated by CMD or PowerShell.
@@ -183,8 +193,9 @@ reopen it. Prefix and fuzzy matching are supported. Suggestions become context-a
 strategies, registered providers, filter metrics and their valid operators, current-result
 tickers, saved presets, settings and values, export formats, and result fields.
 
-The palette is rendered as a full-width black panel with white text directly above the input line;
-the selected row uses a dark-gray highlight with bold white text.
+The palette is rendered as a non-floating black panel directly above the input line. Every row,
+including its selected highlight, is padded to the terminal's full available width; text is white
+and the selected row is dark gray with bold white text.
 
 Completion metadata is a bounded local snapshot. No provider request is made while typing, no
 filesystem paths are completed, and command history is memory-only and bounded. `/apikey`
@@ -229,8 +240,15 @@ settings requires confirmation unless `/settings reset all --yes` is used.
 
 Guided and advanced modes share the same immutable session, provider registry, strategy registry,
 screening engine, results, and credential services. Guided mode does not generate or execute slash
-commands. It collects numbered choices, then commits one validated state replacement. Cancelling,
-interrupting, or failing the wizard preserves the prior session state.
+commands. It uses a persistent numbered Home and a three-step workflow: data source, screening
+goal, then condition review/run. A scan-start card appears before provider work; post-run menus use
+compact result cards, numbered ticker selection, and next/previous page controls. Cancelling,
+interrupting, or failing setup preserves the prior session state.
+
+Numbered choices, Terms responses, confirmations, and other transient prompts use an input session
+separate from slash-command history. API keys use the separate hidden secret reader. Guided result
+detail intentionally shows populated, decision-useful fields and concise reasons/risk notes;
+Advanced `/detail` retains the complete diagnostic view.
 
 The prompt summarizes only validated, bounded session data:
 

@@ -142,6 +142,21 @@ class ProviderService:
             raise ProviderCapabilityError
         return assessment
 
+    def account_capabilities(
+        self,
+        state: SessionState,
+        *,
+        refresh: bool = False,
+    ) -> ProviderCapabilities:
+        """Return cached account-aware capabilities without exposing credentials."""
+
+        provider = self.active_provider(state)
+        return self._discover_account_capabilities(
+            provider,
+            self._optional_credential_for(provider),
+            force=refresh,
+        )
+
     def credential_status(self, state: SessionState) -> CredentialStatus:
         return self.credential_status_for(self.active_provider(state).descriptor())
 

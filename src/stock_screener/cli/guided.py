@@ -19,12 +19,34 @@ from stock_screener.application.screening import ScreeningService
 from stock_screener.application.strategies import StrategyService
 from stock_screener.cli.readers import CommandReader
 from stock_screener.domain.credentials import CredentialState
+from stock_screener.domain.providers import (
+    CredentialValidationState,
+    ProviderCapabilities,
+)
 from stock_screener.domain.strategies import StrategyDefinition
 from stock_screener.rendering.formatting import MetricDisplayFormatter
 
 
 class _GuidedCancelled(Exception):
     """Internal control flow for safe menu cancellation."""
+
+
+class _BackToProvider(Exception):
+    """Internal control flow for one explicit wizard back action."""
+
+
+class _GuidedEnded(Exception):
+    """Internal control flow for end-of-input in a guided interaction."""
+
+
+@dataclass(frozen=True, slots=True)
+class GuidedSessionOutcome:
+    """Exit from the persistent Guided Home without overloading session state."""
+
+    state: SessionState
+    exit_requested: bool = False
+    enter_advanced: bool = False
+    end_of_input: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,16 +61,80 @@ class GuidedFlow:
     dashboard: DashboardService
     formatter: MetricDisplayFormatter
 
+    def home_session(
+        self,
+        state: SessionState,
+        reader: CommandReader,
+    ) -> GuidedSessionOutcome:
+        """Keep Guided users in a numbered, state-aware Home experience."""
+
+        current = state
+        try:
+            while True:
+                self.terminal.show_home(self.dashboard.home(current))
+                options = [GuidedMenuOption(number=1, label="Start a new stock screen")]
+                if current.last_screening_result is not None:
+                    options.extend(
+                        (
+                            GuidedMenuOption(number=2, label="Browse current results"),
+                            GuidedMenuOption(number=3, label="Open a result"),
+                        )
+                    )
+                options.extend(
+                    (
+                        GuidedMenuOption(
+                            number=8,
+                            label="Advanced command prompt",
+                            description="Use slash commands and all advanced controls.",
+                        ),
+                        GuidedMenuOption(number=0, label="Exit Nifi"),
+                    )
+                )
+                choice = self._choice(
+                    reader,
+                    GuidedMenuView(
+                        title="Guided Home",
+                        summary=("Choose a number. You do not need to memorize slash commands.",),
+                        options=tuple(options),
+                        prompt="Select an action: ",
+                    ),
+                )
+                if choice == 0:
+                    return GuidedSessionOutcome(current, exit_requested=True)
+                if choice == 8:
+                    return GuidedSessionOutcome(current, enter_advanced=True)
+                if choice == 1:
+                    current = self.run(current, reader)
+                    continue
+                if choice == 2:
+                    current = self._browse_results(current, reader)
+                    continue
+                if choice == 3:
+                    self._choose_result_detail(current, reader)
+        except _GuidedCancelled:
+            self.terminal.show_interrupted()
+            return GuidedSessionOutcome(current)
+        except _GuidedEnded:
+            return GuidedSessionOutcome(current, end_of_input=True)
+
     def run(self, state: SessionState, reader: CommandReader) -> SessionState:
         """Run the guided setup and return either original or committed state."""
 
         original = state
         try:
-            provider_state = self._choose_provider(original, reader)
-            if provider_state is None:
+            provider_selection = self._choose_provider(original, reader)
+            if provider_selection is None:
                 return original
+            provider_state, capabilities = provider_selection
             while True:
-                definition = self._choose_strategy(reader)
+                try:
+                    definition = self._choose_strategy(reader, capabilities)
+                except _BackToProvider:
+                    provider_selection = self._choose_provider(original, reader)
+                    if provider_selection is None:
+                        return original
+                    provider_state, capabilities = provider_selection
+                    continue
                 if definition is None:
                     return original
                 selection = self.strategies.load(provider_state, definition)
@@ -58,6 +144,12 @@ class GuidedFlow:
                     reader,
                     GuidedMenuView(
                         title="Ready to continue",
+                        step="Step 3 of 3 — Review and run",
+                        summary=(
+                            f"Data source: {provider_state.active_provider_id}",
+                            f"Screen: {definition.display_name} v{definition.version}",
+                            f"Conditions: {len(candidate.active_filters)}",
+                        ),
                         options=(
                             GuidedMenuOption(
                                 number=1,
@@ -71,13 +163,20 @@ class GuidedFlow:
                                 number=3,
                                 label="Choose another strategy",
                             ),
+                            GuidedMenuOption(number=9, label="Back to data source"),
                             GuidedMenuOption(number=0, label="Cancel"),
                         ),
-                        prompt="Select [0/1/2/3]: ",
+                        prompt="Select an option: ",
                     ),
                 )
                 if action == 0:
                     return original
+                if action == 9:
+                    provider_selection = self._choose_provider(original, reader)
+                    if provider_selection is None:
+                        return original
+                    provider_state, capabilities = provider_selection
+                    continue
                 if action == 3:
                     continue
                 if action == 2:
@@ -90,6 +189,11 @@ class GuidedFlow:
                     if candidate.preferences.show_next_actions:
                         self.terminal.show_next_actions(("/run", "/filters", "/home"))
                     return candidate
+                self.terminal.show_guided_run_started(
+                    provider_name=provider_state.active_provider_id or "Not selected",
+                    strategy_name=definition.display_name,
+                    active_filter_count=len(candidate.active_filters),
+                )
                 run = self.screening.run(
                     candidate,
                     universe_id=candidate.universe_id,
@@ -109,21 +213,28 @@ class GuidedFlow:
         except _GuidedCancelled:
             self.terminal.show_interrupted()
             return original
+        except _GuidedEnded:
+            return original
 
     def _choose_provider(
         self,
         state: SessionState,
         reader: CommandReader,
-    ) -> SessionState | None:
+    ) -> tuple[SessionState, ProviderCapabilities] | None:
         descriptors = self.providers.providers()
         options: list[GuidedMenuOption] = []
         by_number: dict[int, str] = {}
         for number, descriptor in enumerate(descriptors, start=1):
-            capabilities = self.providers.static_capabilities(descriptor.provider_id)
-            description = (
-                f"{descriptor.description} "
-                f"{len(capabilities.features)} capability groups available."
+            mode = (
+                "Offline demo; no API key or network connection required."
+                if descriptor.is_demo
+                else (
+                    "Live market data; a valid API key is required before choosing a screen."
+                    if descriptor.requires_api_key
+                    else "Live market data; no API key is required."
+                )
             )
+            description = f"{mode} {descriptor.description}"
             options.append(
                 GuidedMenuOption(
                     number=number,
@@ -147,6 +258,7 @@ class GuidedFlow:
             reader,
             GuidedMenuView(
                 title="Choose a data source",
+                step="Step 1 of 3 — Data source",
                 options=tuple(options),
                 prompt="Select a provider number, or 0 to cancel: ",
             ),
@@ -154,14 +266,33 @@ class GuidedFlow:
         if choice == 0:
             return None
         if keep_number is not None and choice == keep_number:
-            return state
-        selected = self.providers.select(state, by_number[choice])
+            selected = self.providers.select(state, state.active_provider_id or "")
+        else:
+            selected = self.providers.select(state, by_number[choice])
         if (
             selected.descriptor.requires_api_key
             and selected.credential_status.state is CredentialState.MISSING
         ):
-            return self._credential_required(state, selected.state, reader)
-        return selected.state
+            credential_state = self._credential_required(state, selected.state, reader)
+            if credential_state is None:
+                return None
+            selected = self.providers.select(
+                credential_state, credential_state.active_provider_id or ""
+            )
+        elif selected.descriptor.requires_api_key:
+            credential_state = self._validate_existing_credential(state, selected.state, reader)
+            if credential_state is None:
+                return None
+            selected = self.providers.select(
+                credential_state, credential_state.active_provider_id or ""
+            )
+        capabilities = self.providers.account_capabilities(selected.state)
+        self.terminal.show_provider_selected(
+            selected.descriptor,
+            selected.credential_status,
+            selected.assessment,
+        )
+        return selected.state, capabilities
 
     def _credential_required(
         self,
@@ -202,30 +333,108 @@ class GuidedFlow:
             raise _GuidedCancelled from None
         status = self.providers.set_credential(selected, secret)
         self.terminal.show_credential_status(status, action="stored")
-        return selected
+        validation = self.providers.test_credential(selected)
+        self.terminal.show_credential_validation(validation)
+        if validation.state is CredentialValidationState.VALID:
+            return selected
+        return self._credential_retry(original, selected, reader)
 
-    def _choose_strategy(self, reader: CommandReader) -> StrategyDefinition | None:
+    def _validate_existing_credential(
+        self,
+        original: SessionState,
+        selected: SessionState,
+        reader: CommandReader,
+    ) -> SessionState | None:
+        validation = self.providers.test_credential(selected)
+        self.terminal.show_credential_validation(validation)
+        if validation.state is CredentialValidationState.VALID:
+            return selected
+        return self._credential_retry(original, selected, reader)
+
+    def _credential_retry(
+        self,
+        original: SessionState,
+        selected: SessionState,
+        reader: CommandReader,
+    ) -> SessionState | None:
+        demo = next(
+            (descriptor for descriptor in self.providers.providers() if descriptor.is_demo),
+            None,
+        )
+        options = [
+            GuidedMenuOption(number=1, label="Enter a different API key securely"),
+        ]
+        if demo is not None:
+            options.append(GuidedMenuOption(number=2, label=f"Use {demo.display_name} instead"))
+        options.append(GuidedMenuOption(number=0, label="Cancel setup"))
+        choice = self._choice(
+            reader,
+            GuidedMenuView(
+                title="The API key could not be validated",
+                step="Step 1 of 3 — Data source",
+                summary=("No strategy or scan has been started.",),
+                options=tuple(options),
+                prompt="Select an option: ",
+            ),
+        )
+        if choice == 0:
+            return None
+        if choice == 2 and demo is not None:
+            return self.providers.select(original, demo.provider_id).state
+        return self._credential_required(original, selected, reader)
+
+    def _choose_strategy(
+        self,
+        reader: CommandReader,
+        capabilities: ProviderCapabilities,
+    ) -> StrategyDefinition | None:
         definitions = self.strategies.all()
-        options = (
-            *(
+        by_number: dict[int, StrategyDefinition] = {}
+        options: list[GuidedMenuOption] = []
+        for number, definition in enumerate(definitions, start=1):
+            missing = tuple(
+                sorted(
+                    feature.value
+                    for feature in definition.required_capabilities - capabilities.features
+                )
+            )
+            enabled = not missing
+            options.append(
                 GuidedMenuOption(
                     number=number,
                     label=definition.display_name,
                     description=definition.description,
+                    enabled=enabled,
+                    unavailable_reason=(
+                        "Provider/account does not support: " + ", ".join(missing)
+                        if missing
+                        else None
+                    ),
                 )
-                for number, definition in enumerate(definitions, start=1)
-            ),
-            GuidedMenuOption(number=0, label="Cancel"),
+            )
+            if enabled:
+                by_number[number] = definition
+        options.extend(
+            (
+                GuidedMenuOption(number=9, label="Back to data source"),
+                GuidedMenuOption(number=0, label="Cancel"),
+            )
         )
         choice = self._choice(
             reader,
             GuidedMenuView(
                 title="What kind of stocks do you want to find?",
-                options=options,
+                step="Step 2 of 3 — Screening goal",
+                summary=(f"Data source: {capabilities.provider_id}",),
+                options=tuple(options),
                 prompt="Select a screening goal, or 0 to cancel: ",
             ),
         )
-        return None if choice == 0 else definitions[choice - 1]
+        if choice in {0, 9}:
+            if choice == 9:
+                raise _BackToProvider
+            return None
+        return by_number[choice]
 
     def _show_conditions(
         self,
@@ -270,17 +479,24 @@ class GuidedFlow:
         if not result.matches:
             self.terminal.show_guided_zero_results(active_filter_count=len(state.active_filters))
         while True:
-            options = [
-                GuidedMenuOption(number=1, label="View the result table"),
-            ]
+            options: list[GuidedMenuOption] = []
+            next_number = 1
+            if result.matches:
+                options.append(GuidedMenuOption(number=next_number, label="Browse the result list"))
+                next_number += 1
             if top_match is not None:
-                options.append(GuidedMenuOption(number=2, label="Open the highest-ranked stock"))
+                options.append(GuidedMenuOption(number=next_number, label="Open the first result"))
+                detail_number = next_number
+                next_number += 1
+            else:
+                detail_number = None
             options.extend(
                 (
-                    GuidedMenuOption(number=3, label="Return to Home"),
-                    GuidedMenuOption(number=4, label="Return to the command prompt"),
+                    GuidedMenuOption(number=next_number, label="Finish this result review"),
+                    GuidedMenuOption(number=8, label="Finish this guided screen"),
                 )
             )
+            home_number = next_number
             choice = self._choice(
                 reader,
                 GuidedMenuView(
@@ -289,29 +505,102 @@ class GuidedFlow:
                     prompt="Select an option: ",
                 ),
             )
-            if choice == 1:
-                self.terminal.show_result_page(self.results.current_page(state))
-                if state.preferences.show_next_actions:
-                    self.terminal.show_next_actions(("/detail <ticker>", "/save csv", "/home"))
+            if result.matches and choice == 1:
+                self.terminal.show_guided_result_page(self.results.current_page(state))
                 continue
-            if choice == 2 and top_match is not None:
-                self.terminal.show_result_detail(
+            if detail_number is not None and choice == detail_number and top_match is not None:
+                self.terminal.show_guided_result_detail(
                     self.results.detail(state, top_match.stock.identity.symbol, None)
                 )
-                if state.preferences.show_next_actions:
-                    self.terminal.show_next_actions(("/results", "/save csv", "/home"))
                 continue
-            if choice == 3:
-                self.terminal.show_home(self.dashboard.home(state))
+            if choice == home_number:
+                return
             return
+
+    def _browse_results(
+        self,
+        state: SessionState,
+        reader: CommandReader,
+    ) -> SessionState:
+        current = state
+        while True:
+            page = self.results.current_page(current)
+            self.terminal.show_guided_result_page(page)
+            options = [GuidedMenuOption(number=1, label="Open a result from this page")]
+            if page.page < page.total_pages:
+                options.append(GuidedMenuOption(number=2, label="Next page"))
+            if page.page > 1:
+                options.append(GuidedMenuOption(number=3, label="Previous page"))
+            options.append(GuidedMenuOption(number=0, label="Back"))
+            choice = self._choice(
+                reader,
+                GuidedMenuView(
+                    title="Browse results",
+                    summary=(
+                        f"Page {page.page} of {page.total_pages}",
+                        f"{page.total_rows} result(s)",
+                    ),
+                    options=tuple(options),
+                    prompt="Select an action: ",
+                ),
+            )
+            if choice == 0:
+                return current
+            if choice == 1:
+                self._choose_result_detail(current, reader)
+                continue
+            if choice == 2 and page.page < page.total_pages:
+                current = self.results.move(current, 1).state
+                continue
+            if choice == 3 and page.page > 1:
+                current = self.results.move(current, -1).state
+
+    def _choose_result_detail(
+        self,
+        state: SessionState,
+        reader: CommandReader,
+    ) -> None:
+        page = self.results.current_page(state)
+        if not page.matches:
+            self.terminal.show_guided_zero_results(active_filter_count=len(state.active_filters))
+            return
+        by_number = {
+            number: match.stock.identity.symbol
+            for number, match in enumerate(page.matches, start=1)
+        }
+        options = (
+            *(
+                GuidedMenuOption(
+                    number=number,
+                    label=symbol,
+                    description=f"Result #{page.matches[number - 1].rank}",
+                )
+                for number, symbol in by_number.items()
+            ),
+            GuidedMenuOption(number=0, label="Back"),
+        )
+        choice = self._choice(
+            reader,
+            GuidedMenuView(
+                title="Choose a stock to open",
+                options=options,
+                prompt="Select a result: ",
+            ),
+        )
+        if choice != 0:
+            self.terminal.show_guided_result_detail(
+                self.results.detail(state, by_number[choice], None)
+            )
 
     def _choice(self, reader: CommandReader, view: GuidedMenuView) -> int:
         self.terminal.show_guided_menu(view)
-        allowed = tuple(option.number for option in view.options)
+        allowed = tuple(option.number for option in view.options if option.enabled)
         while True:
             try:
-                raw = reader.read_command(view.prompt)
-            except (EOFError, KeyboardInterrupt):
+                raw = reader.read_choice(view.prompt)
+            except EOFError:
+                raise _GuidedEnded from None
+            except KeyboardInterrupt:
                 raise _GuidedCancelled from None
             try:
                 choice = int(raw.strip())

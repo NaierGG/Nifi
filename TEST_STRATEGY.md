@@ -237,7 +237,9 @@ Release-blocking coverage includes:
   character rejection;
 - `/home` for empty, ready, strategy, refreshed, and historical states with hints on/off;
 - `/start` cancellation rollback, registry menus, Demo execution, choose-again/load-only, zero
-  matches, secure credential input/fallback, provider failure, Ctrl+C, and secret non-disclosure;
+  matches, persistent Guided Home, result browsing, secure credential input/fallback, validation
+  before strategy selection, rejected-key recovery, account capability restrictions, provider
+  failure, Ctrl+C, and secret non-disclosure;
 - full-word exit confirmation, decline, retry, bypass, disabled confirmation, and Ctrl+C;
 - centralized display formatting for currency, percentage, multiples, relative volume,
   K/M/B/T boundaries, negatives, missing/stale/non-finite values, full mode, and canonical-value
@@ -261,9 +263,12 @@ proves the snapshot is refreshed before the command prompt. No completion test c
 or reads a real user directory.
 
 The layout test asserts that cursor-relative completion floats are removed, the conditional menu is
-the row above the prompt, and black/white/current-selection style rules are explicit. Credential
-shell tests cover registry-derived provider choices, invalid-choice retry, no-prior-selection
-setup, cancel/Ctrl+C rollback, hidden secret input, replacement, and non-disclosure.
+the row above the prompt, its window extends to full available width, and
+black/white/current-selection style rules are explicit. Reader tests prove numbered/confirmation
+input uses a separate non-history prompt session. Credential shell tests cover registry-derived
+provider choices, invalid-choice retry, no-prior-selection setup, validation-before-strategy,
+rejected-key recovery, cancel/Ctrl+C rollback, hidden secret input, replacement, and
+non-disclosure.
 
 ## 12. Audit-hardening regression boundary
 

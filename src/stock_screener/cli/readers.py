@@ -9,10 +9,13 @@ from getpass import getpass
 from typing import Protocol, runtime_checkable
 
 from prompt_toolkit import PromptSession
+from prompt_toolkit.application.current import get_app
 from prompt_toolkit.buffer import Buffer
 from prompt_toolkit.completion import CompleteEvent, Completer, Completion
 from prompt_toolkit.document import Document
-from prompt_toolkit.filters import has_completions
+from prompt_toolkit.filters import has_completions, is_done
+from prompt_toolkit.formatted_text.base import StyleAndTextTuples
+from prompt_toolkit.formatted_text.utils import fragment_list_width
 from prompt_toolkit.history import History
 from prompt_toolkit.key_binding import KeyBindings
 from prompt_toolkit.key_binding.key_processor import KeyPressEvent
@@ -21,8 +24,17 @@ from prompt_toolkit.layout.containers import (
     Container,
     FloatContainer,
     HSplit,
+    ScrollOffsets,
+    Window,
 )
-from prompt_toolkit.layout.menus import CompletionsMenu, MultiColumnCompletionsMenu
+from prompt_toolkit.layout.controls import UIContent
+from prompt_toolkit.layout.dimension import Dimension
+from prompt_toolkit.layout.margins import ScrollbarMargin
+from prompt_toolkit.layout.menus import (
+    CompletionsMenu,
+    CompletionsMenuControl,
+    MultiColumnCompletionsMenu,
+)
 from prompt_toolkit.styles import Style
 
 from stock_screener.cli.completion import (
@@ -56,6 +68,9 @@ class CommandReader(Protocol):
     def read_command(self, prompt: str) -> str:
         """Read and return one command line."""
 
+    def read_choice(self, prompt: str) -> str:
+        """Read a transient menu/confirmation value without command completion or history."""
+
     def read_secret(self, prompt: str) -> str:
         """Read sensitive input without echo where the terminal supports it."""
 
@@ -73,6 +88,11 @@ class InteractiveCommandReader:
 
     def read_command(self, prompt: str) -> str:
         """Read a command using Python's terminal-aware input function."""
+
+        return input(prompt)
+
+    def read_choice(self, prompt: str) -> str:
+        """Read a transient menu value using the basic terminal input primitive."""
 
         return input(prompt)
 
@@ -159,6 +179,11 @@ class PromptToolkitCommandReader:
             style=COMMAND_PALETTE_STYLE,
             include_default_pygments_style=False,
         )
+        self._choice_session: PromptSession[str] = PromptSession(
+            complete_while_typing=False,
+            reserve_space_for_menu=0,
+            include_default_pygments_style=False,
+        )
         _position_completion_menu_above(self._session)
 
     def set_completion_context(self, context: CompletionContext) -> None:
@@ -170,6 +195,11 @@ class PromptToolkitCommandReader:
         """Read a command with palette completion and in-memory history."""
 
         return sanitize_untrusted_text(self._session.prompt(prompt))
+
+    def read_choice(self, prompt: str) -> str:
+        """Read menu/confirmation input without polluting slash-command history."""
+
+        return sanitize_untrusted_text(self._choice_session.prompt(prompt))
 
     def read_secret(self, prompt: str) -> str:
         """Keep credentials in the existing independent non-echoing flow."""
@@ -202,6 +232,11 @@ class DemoCommandReader:
         command = self._commands[self._index]
         self._index += 1
         return command
+
+    def read_choice(self, prompt: str) -> str:
+        """Read one deterministic transient menu response."""
+
+        return self.read_command(prompt)
 
     def read_secret(self, prompt: str) -> str:
         """Demo mode never contains or reads credentials."""
@@ -314,11 +349,53 @@ def _position_completion_menu_above(session: PromptSession[str]) -> None:
                 ]
                 container.content = HSplit(
                     (
-                        ConditionalContainer(
-                            CompletionsMenu(max_height=10, scroll_offset=1),
-                            filter=has_completions,
-                        ),
+                        _full_width_completion_menu(),
                         container.content,
                     )
                 )
         stack.extend(container.get_children())
+
+
+class _FullWidthCompletionsMenuControl(CompletionsMenuControl):
+    """Pad every completion row to the terminal width using its row style."""
+
+    def create_content(self, width: int, height: int) -> UIContent:
+        base = super().create_content(width, height)
+        complete_state = get_app().current_buffer.complete_state
+        selected = complete_state.complete_index if complete_state is not None else None
+
+        def get_line(index: int) -> StyleAndTextTuples:
+            fragments = list(base.get_line(index))
+            remaining = max(0, width - fragment_list_width(fragments))
+            style = (
+                "class:completion-menu.completion.current"
+                if index == selected
+                else "class:completion-menu.completion"
+            )
+            if remaining:
+                fragments.append((style, " " * remaining))
+            return fragments
+
+        return UIContent(
+            get_line=get_line,
+            line_count=base.line_count,
+            cursor_position=base.cursor_position,
+        )
+
+
+def _full_width_completion_menu() -> ConditionalContainer:
+    """Return a non-floating completion palette that fills the terminal width."""
+
+    return ConditionalContainer(
+        Window(
+            content=_FullWidthCompletionsMenuControl(),
+            width=Dimension(weight=1),
+            height=Dimension(min=1, max=10),
+            scroll_offsets=ScrollOffsets(top=1, bottom=1),
+            right_margins=[ScrollbarMargin(display_arrows=True)],
+            dont_extend_width=False,
+            style="class:completion-menu",
+            z_index=10**8,
+        ),
+        filter=has_completions & ~is_done,
+    )

@@ -206,6 +206,8 @@ class GuidedMenuOption(BaseModel):
     number: int = Field(ge=0, le=100)
     label: str = Field(min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=400)
+    enabled: bool = True
+    unavailable_reason: str | None = Field(default=None, max_length=240)
 
 
 class GuidedMenuView(BaseModel):
@@ -214,6 +216,8 @@ class GuidedMenuView(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     title: str = Field(min_length=1, max_length=160)
+    step: str | None = Field(default=None, max_length=80)
+    summary: tuple[str, ...] = Field(default=(), max_length=6)
     options: tuple[GuidedMenuOption, ...] = Field(min_length=1, max_length=20)
     prompt: str = Field(min_length=1, max_length=120)
 

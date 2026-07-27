@@ -49,10 +49,21 @@ class SequenceReader:
         self._events = tuple(events)
         self.position = 0
         self.prompts: list[str] = []
+        self.choice_prompts: list[str] = []
         self.secret_prompts: list[str] = []
 
     def read_command(self, prompt: str) -> str:
         self.prompts.append(prompt)
+        if self.position >= len(self._events):
+            raise EOFError
+        event = self._events[self.position]
+        self.position += 1
+        if isinstance(event, BaseException):
+            raise event
+        return event
+
+    def read_choice(self, prompt: str) -> str:
+        self.choice_prompts.append(prompt)
         if self.position >= len(self._events):
             raise EOFError
         event = self._events[self.position]

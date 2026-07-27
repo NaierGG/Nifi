@@ -80,6 +80,15 @@ high-contrast style, and basic-reader fallback. `/apikey set` must keep its regi
 numbered provider choice, cancellation rollback, and separate hidden secret input; provider state
 changes only after successful credential storage.
 
+The Guided UX remediation keeps returning Guided users inside a persistent numbered Home until
+they choose Advanced mode or exit. Preserve the staged `/start` order: provider, hidden live-key
+entry and validation, account capability discovery, compatible strategy, condition review, then
+run. Unsupported strategies remain visible but disabled with a safe reason. Guided result
+browsing must reuse immutable `ResultService` projections and compact renderer methods. Menu,
+consent, and confirmation input uses the separate non-history reader path. Keep the command palette
+as a non-floating full-terminal-width row above the prompt; normal and selected row backgrounds
+must both span the available width.
+
 ## Architectural guardrails
 
 - Target 64-bit CPython 3.12.x and Windows 10/11, with interactive use from both CMD and PowerShell.

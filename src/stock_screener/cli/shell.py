@@ -158,19 +158,12 @@ class TerminalShell:
             version=settings.version,
             demo_mode=settings.demo_mode,
         )
-        if selected_mode_now and preferences.interaction_mode is InteractionMode.GUIDED:
-            terminal.show_welcome()
-            start_now = self._read_yes_no(
-                reader,
-                "Start a guided screen now? [Yes/No]: ",
-                interrupt_returns_none=True,
-            )
-            if start_now is None:
-                terminal.show_interrupted()
-            elif start_now:
-                state = self._guided_flow.run(state, reader)
-            else:
-                terminal.show_home(self._dashboard_service.home(state))
+        if preferences.interaction_mode is InteractionMode.GUIDED:
+            if selected_mode_now:
+                terminal.show_welcome()
+            state, guided_exit = self._run_guided_session(state, reader)
+            if guided_exit:
+                state = state.after_command(request_exit=True)
 
         while not state.exit_requested:
             try:
@@ -262,6 +255,38 @@ class TerminalShell:
             context={"application_version": settings.version},
         )
         return 0
+
+    def _run_guided_session(
+        self,
+        state: SessionState,
+        reader: CommandReader,
+    ) -> tuple[SessionState, bool]:
+        """Run persistent Guided Home and apply the shared exit policy."""
+
+        current = state
+        while True:
+            outcome = self._guided_flow.home_session(current, reader)
+            current = outcome.state
+            if outcome.end_of_input:
+                self._context.terminal.show_end_of_input()
+                return current, True
+            if outcome.enter_advanced:
+                return current, False
+            if not outcome.exit_requested:
+                continue
+            decision: bool | None = True
+            if current.preferences.confirm_exit:
+                decision = self._read_yes_no(
+                    reader,
+                    "Exit Nifi? [Yes/No]: ",
+                    interrupt_returns_none=True,
+                )
+            if decision is None:
+                self._context.terminal.show_interrupted()
+                continue
+            if decision:
+                self._context.terminal.show_outcome(CommandOutcome(action=CommandAction.EXIT))
+                return current, True
 
     def _log(
         self,
@@ -582,9 +607,7 @@ class TerminalShell:
         valid_choices = tuple(range(len(providers) + 1))
         while True:
             try:
-                response = reader.read_command(
-                    f"Select API provider [0-{len(providers)}]: "
-                ).strip()
+                response = reader.read_choice(f"Select API provider [0-{len(providers)}]: ").strip()
             except KeyboardInterrupt:
                 self._context.terminal.show_api_key_setup_cancelled()
                 return None
@@ -667,7 +690,7 @@ class TerminalShell:
         terminal.show_mode_selection()
         while True:
             try:
-                response = reader.read_command("Select [1/2]: ")
+                response = reader.read_choice("Select [1/2]: ")
             except EOFError:
                 terminal.show_end_of_input()
                 return None
@@ -690,7 +713,7 @@ class TerminalShell:
     ) -> bool | None:
         while True:
             try:
-                response = reader.read_command(prompt)
+                response = reader.read_choice(prompt)
             except (EOFError, KeyboardInterrupt):
                 if interrupt_returns_none:
                     return None
@@ -826,7 +849,7 @@ class TerminalShell:
     def _confirm_replacement(self, reader: CommandReader, prompt: str) -> None:
         while True:
             try:
-                response = reader.read_command(prompt)
+                response = reader.read_choice(prompt)
             except (EOFError, KeyboardInterrupt):
                 raise ConfirmationDeclinedError from None
             normalized = response.strip().casefold()

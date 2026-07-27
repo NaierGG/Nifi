@@ -335,8 +335,23 @@ class TerminalPort(Protocol):
     def show_guided_run_summary(self, summary: GuidedRunSummary) -> None:
         """Render a compact immutable post-run summary."""
 
+    def show_guided_run_started(
+        self,
+        *,
+        provider_name: str,
+        strategy_name: str,
+        active_filter_count: int,
+    ) -> None:
+        """Render an immediate, non-fabricated scan-start status."""
+
     def show_guided_zero_results(self, *, active_filter_count: int) -> None:
         """Explain a successful zero-match run without inventing a ticker."""
+
+    def show_guided_result_page(self, view: ResultPageView) -> None:
+        """Render a compact result page for numbered-menu navigation."""
+
+    def show_guided_result_detail(self, view: ResultDetailView) -> None:
+        """Render a focused result summary without empty diagnostic sections."""
 
     def show_next_actions(self, actions: tuple[str, ...], *, numbered: bool = False) -> None:
         """Render at most five contextual next actions."""

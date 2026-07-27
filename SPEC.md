@@ -32,12 +32,13 @@ First-run flow:
 2. Display the Terms of Use version and require an explicit affirmative or negative response (`Yes`/`Y` or `No`/`N`, case-insensitive).
 3. On rejection, exit successfully; on invalid input, explain valid responses and ask again; on acceptance, record only the acceptance boolean, accepted Terms version, and timestamp.
 4. Choose Guided or Advanced mode once; the preference persists separately from consent.
-5. In Guided mode, optionally start the shared `/start` workflow and select a registered provider
-   through a numbered menu.
-6. If the selected provider requires one, enter the API key through non-echoing input and store it
-   through the credential service; the demo provider requires none.
-7. Choose a strategy goal, review its existing defaults, then run or return to the shared shell.
-8. Inspect the result table, top-ranked detail, Home dashboard, or contextual next actions.
+5. In Guided mode, enter the persistent numbered Home and start the shared `/start` workflow.
+6. Select a registered provider. For live providers, enter a missing API key through non-echoing
+   input, validate it, and inspect account capabilities before any strategy can be selected; Demo
+   requires neither a key nor network.
+7. Choose an account-supported strategy goal, review its existing defaults, then run or finish.
+8. Inspect compact result pages and a selected ticker's focused detail, return Home, or enter the
+   Advanced command prompt.
 9. Advanced users may select strategies with `/scan`, manage filters, and execute `/run`.
 
 Returning users must accept again when the Terms version changes. A stored credential never bypasses consent.
@@ -174,6 +175,9 @@ The exact canonical names and units are in `DATA_DICTIONARY.md`.
   silently changing behavior.
 - `/start` is registry-driven, supports secure credential entry, reviews human-readable strategy
   defaults, and reuses the existing provider, strategy, screening, result, and credential services.
+- Returning Guided users enter a persistent numbered Home instead of an unexplained slash prompt.
+  Live provider setup validates the hidden credential and discovers account capabilities before
+  showing the capability-aware strategy menu.
 - `/home` is read-only and displays only non-sensitive readiness/session facts.
 - The prompt shows bounded normalized provider/strategy/filter/result context and falls back safely
   at narrow widths.
@@ -185,6 +189,8 @@ The exact canonical names and units are in `DATA_DICTIONARY.md`.
   strategy, scoring, risk, indicator, provider-mapping, and history semantics remain unchanged.
 - Guided cancellation, interruption, or provider failure preserves the previously valid immutable
   session. Advanced slash commands remain compatible.
+- Guided menus, confirmations, and consent do not enter slash-command history. The autocomplete
+  palette is non-floating, appears above the prompt, and fills the full available terminal width.
 
 ## 11. Unresolved product decisions
 

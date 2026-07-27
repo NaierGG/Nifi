@@ -47,7 +47,10 @@ Context comes only from a local immutable snapshot prepared before each command 
 Typing never invokes a provider or external API. Candidate count, description length, command
 length, and in-memory history are bounded; candidate text is terminal-sanitized. No arbitrary path
 completion exists. `/apikey` commands are not retained in history and credentials remain exclusive
-to `read_secret`. Failure to initialize the enhanced reader falls back to the basic line reader.
+to `read_secret`. Numbered choices and confirmations use a separate reader session and therefore do
+not pollute slash-command history. The palette is a non-floating row above the prompt; its black
+background and selected-row highlight extend across the full available terminal width. Failure to
+initialize the enhanced reader falls back to the basic line reader.
 
 ## 2. State and common behavior
 
@@ -73,13 +76,18 @@ Syntax:
 /start
 ```
 
-Input: no arguments. Output: numbered registered-provider, screening-goal, default-condition, and
-post-run menus. Provider and strategy choices come from their registries; credential-required
-providers use the non-echoing secret reader and existing credential service. `0` cancels. The
-wizard accumulates choices and commits one immutable state replacement; cancellation, Ctrl+C, or
-failure preserves the prior valid session. Running uses the existing screening service and actual
-immutable result snapshot. Errors use existing provider, credential, capability, screening, and
-persistence codes. No generated slash-command text is executed.
+Input: no arguments. Output: a three-step numbered workflow: registered data source, compatible
+screening goal, then human-readable default-condition review. A credential-required live provider
+must obtain a key through the non-echoing secret reader and validate it before the strategy menu is
+shown. Account-aware capabilities disable unsupported strategies with a reason. A rejected key
+offers retry, Demo fallback when registered, or cancellation. `0` cancels and explicit back
+choices return to an earlier step. Running uses the existing screening service and immutable result
+snapshot, first showing a scan-start status. Post-run choices show compact results, focused detail,
+or finish the review; zero matches never offer or fabricate a ticker. The wizard commits validated
+replacement state only; cancellation, Ctrl+C, provider failure, or credential failure preserves
+the prior session state (credential storage itself remains an explicit independent secure action).
+Errors use existing provider, credential, capability, screening, and persistence codes. No
+generated slash-command text is executed.
 
 ### `/home`
 
@@ -93,6 +101,10 @@ Input: no arguments. Output: active provider/readiness, strategy/version, filter
 result count and refreshed/historical origin, page size, missing-data mode, stale-data setting,
 and at most five contextual next actions when enabled. It never displays credentials, credential
 store identifiers, local paths, or raw exceptions. No state change.
+
+When the persisted interaction mode is Guided, application startup enters a numbered Home loop
+after the banner. It offers new screen, result browsing/detail when results exist, Advanced mode,
+and exit. Returning Guided users therefore do not fall through to an unexplained slash prompt.
 
 ### `/help`
 

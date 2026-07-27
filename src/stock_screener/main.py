@@ -31,14 +31,15 @@ from stock_screener.utilities.clock import Clock
 DEMO_COMMANDS: tuple[str, ...] = (
     "Yes",
     "1",
-    "Yes",
+    "1",
     "1",
     "1",
     "1",
     "1",
     "2",
     "3",
-    "/exit --yes",
+    "0",
+    "Yes",
 )
 
 

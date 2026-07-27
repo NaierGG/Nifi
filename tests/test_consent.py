@@ -59,7 +59,7 @@ def test_first_run_acceptance_persists_only_required_fields(
         "terms_version": "2026-07-21",
         "accepted_at": "2026-07-21T12:30:00Z",
     }
-    assert reader.prompts[0] == CONSENT_PROMPT
+    assert reader.choice_prompts[0] == CONSENT_PROMPT
     assert "Terms of Use version 2026-07-21 accepted." in stream.getvalue()
 
 
@@ -77,7 +77,7 @@ def test_invalid_input_explains_and_retries(
 
     assert shell_for(context).run(reader) == 0
 
-    assert reader.prompts[:2] == [CONSENT_PROMPT, CONSENT_PROMPT]
+    assert reader.choice_prompts[:2] == [CONSENT_PROMPT, CONSENT_PROMPT]
     assert "Please answer Yes, Y, No, or N." in stream.getvalue()
 
 
@@ -115,7 +115,7 @@ def test_changed_terms_version_requires_fresh_acceptance(
     loaded = store.load().record
     assert loaded is not None
     assert loaded.terms_version == "new-version"
-    assert reader.prompts[0] == CONSENT_PROMPT
+    assert reader.choice_prompts[0] == CONSENT_PROMPT
 
 
 @pytest.mark.parametrize("response", ["No", "n", "NO"])
