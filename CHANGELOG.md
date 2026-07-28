@@ -3,7 +3,7 @@
 This file summarizes user-visible changes. Strategy, score, persistence, history, cache, and export
 versions are called out separately when they change.
 
-## Unreleased — post-1.1 audit hardening
+## 1.2.0 — 2026-07-28
 
 ### Changed
 
@@ -15,14 +15,27 @@ versions are called out separately when they change.
 - Ranked score output identifies version `1.0.0` scores as experimental deterministic heuristics.
 - Provider HTTP clients ignore ambient proxy variables pending an explicit enterprise proxy and
   custom-CA policy.
+- Nifi is now the primary display brand and installed `nifi` command; `stockscreener` remains a
+  compatibility alias.
+- The optional Windows developer bundle now builds as `nifi.exe`.
+- The packaged Terms heading is branded for Nifi and advances to version `2026-07-28`, requiring
+  version-aware re-consent without changing the consent schema.
+- FMP universe discovery now has a third documented `actively-trading-list` fallback, accepted only
+  when its response can form real canonical identities without invented exchange data.
+- Guided setup now offers a numbered offline Demo recovery when a valid live key has no compatible
+  universe or strategy, and explains secure-key persistence separately from session rollback.
 
 ### Fixed
 
 - A host `ALL_PROXY=socks...` setting no longer makes Nifi startup depend on an undeclared SOCKS
   transport package.
 - Quote-only record enrichment preserves richer identity fields already obtained from the universe.
+- Strategy menus use the same default-filter metric compatibility rules as screening preflight,
+  avoiding selections that would fail only after setup.
+- Guided status and detail punctuation is strict-CP949 safe for legacy Korean Windows consoles.
 
-No application, strategy, score, persistence, cache, history, or export version changed.
+The application version advances to `1.2.0`. Strategy, score, persistence, cache, history, and
+export versions remain unchanged.
 
 ## 1.1.0 — 2026-07-23
 

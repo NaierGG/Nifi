@@ -22,7 +22,7 @@ from stock_screener.domain.preferences import (
     PreferenceName,
     UserPreferences,
 )
-from stock_screener.domain.providers import ProviderCapabilities
+from stock_screener.domain.providers import ProviderCapabilities, ProviderFeature
 from stock_screener.filters.registry import create_metric_registry
 from stock_screener.main import main
 from stock_screener.providers.demo import DemoProvider
@@ -59,6 +59,27 @@ class _FailingCapabilitiesProvider(KeyedTestProvider):
         if self.capability_calls > 1:
             raise RuntimeError("synthetic provider outage")
         return super().capabilities()
+
+
+class _ValidKeyNoUniverseProvider(KeyedTestProvider):
+    """Accept a credential while exposing no usable stock-universe capability."""
+
+    def capabilities(self) -> ProviderCapabilities:
+        return (
+            super()
+            .capabilities()
+            .model_copy(
+                update={
+                    "features": frozenset(
+                        {
+                            ProviderFeature.QUOTE_DATA,
+                            ProviderFeature.USAGE_RATE_LIMITS,
+                        }
+                    ),
+                    "universes": (),
+                }
+            )
+        )
 
 
 def test_first_run_guided_selection_retries_and_is_not_repeated(
@@ -478,6 +499,71 @@ def test_rejected_live_key_can_fall_back_to_demo_before_strategy_choice(
     assert "The API key could not be validated" in output
     assert "Selected provider: demo" in output
     assert "synthetic-rejected-key" not in output
+
+
+def test_valid_live_key_without_a_universe_can_continue_with_demo(
+    console_capture: tuple[Console, StringIO],
+) -> None:
+    console, stream = console_capture
+    provider = _ValidKeyNoUniverseProvider()
+    context = application_context(
+        console,
+        provider_registry=ProviderRegistry((DemoProvider(), provider)),
+    )
+    reader = SequenceReader(
+        (
+            "/start",
+            "2",
+            "1",
+            EXPECTED_TEST_KEY,
+            "8",
+            "1",
+            "1",
+            "3",
+            "/home",
+            "/exit",
+        )
+    )
+
+    assert shell_for(context).run(reader) == 0
+
+    output = stream.getvalue()
+    assert "The API key is valid and remains securely stored" in output
+    assert "Continue with Deterministic Demo" in output
+    assert "Missing stock universe" in output
+    assert "Selected provider: demo" in output
+    assert "Screen complete" in output
+    assert EXPECTED_TEST_KEY not in output
+
+
+def test_universe_recovery_cancel_restores_session_but_keeps_secure_credential(
+    console_capture: tuple[Console, StringIO],
+) -> None:
+    console, stream = console_capture
+    provider = _ValidKeyNoUniverseProvider()
+    context = application_context(
+        console,
+        provider_registry=ProviderRegistry((DemoProvider(), provider)),
+    )
+    reader = SequenceReader(
+        (
+            "/start",
+            "2",
+            "1",
+            EXPECTED_TEST_KEY,
+            "0",
+            "/home",
+            "/exit",
+        )
+    )
+
+    assert shell_for(context).run(reader) == 0
+
+    output = stream.getvalue()
+    assert "Stored credentials are not deleted." in output
+    assert "Not selected" in output
+    assert context.credential_manager.get("keyed").credential is not None
+    assert EXPECTED_TEST_KEY not in output
 
 
 def test_start_missing_credential_can_choose_demo_instead(

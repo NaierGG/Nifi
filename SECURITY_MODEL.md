@@ -1,4 +1,4 @@
-# Security Model
+# Nifi Security Model
 
 ## 1. Scope and security objectives
 

@@ -31,9 +31,11 @@ that no credential material enters cache keys or values. Provider HTTP clients i
 proxy variables until a reviewed enterprise proxy/custom-CA policy exists.
 
 FMP universe capability discovery probes the official `stock-list` route first and the official
-`company-screener` route as an account-compatible fallback. Preserve entitlement-aware fallback,
-the bounded active/non-ETF/non-fund fallback universe, canonical identity mapping, one logical
-normalized cache identity, and explicit unavailability when neither route is permitted.
+`company-screener` route as an account-compatible fallback, then `actively-trading-list` as a
+third route. Preserve entitlement-aware fallback, the bounded active/non-ETF/non-fund screener,
+canonical identity mapping, one logical normalized cache identity, and explicit unavailability
+when no route can form a real canonical identity. The active-list route may be used only when its
+response contains a valid exchange; never invent one or launch uncontrolled per-symbol enrichment.
 
 Phase 6 freezes strategy behavior in `STRATEGY_DEFINITIONS.md` and immutable strategy/request versions. Preserve capability preflight before universe acquisition, identity then cheap-market filtering before expensive enrichment, batches of at most 250 symbols, history-derived indicator versioning, candidate audit dispositions, exact-Decimal 0–100 scoring without missing-weight renormalization, deterministic ties, and independent warnings. `exclude` is the default missing policy; `include` ranks warned unknowns; `show` returns them as unranked review rows. Built-in strategy replacement requires confirmation when active filters exist, while Custom retains user filters and remains unscored.
 
@@ -93,6 +95,15 @@ browsing must reuse immutable `ResultService` projections and compact renderer m
 consent, and confirmation input uses the separate non-history reader path. Keep the command palette
 as a non-floating full-terminal-width row above the prompt; normal and selected row backgrounds
 must both span the available width.
+
+The 1.2 productization update makes `Nifi` the display brand and `nifi` the primary console
+command while retaining `stockscreener`, `python -m stock_screener`, the Python package name,
+`PlatformDirs(appname="StockScreener")`, keyring service IDs, log filenames, and legacy environment
+aliases for compatibility. Terms version `2026-07-28` requires normal version-aware re-consent
+without changing the consent schema. Preserve Guided all-strategies-disabled recovery: explain
+that a validated credential can still lack data entitlements, keep unsupported strategies visible,
+offer the registered Demo provider without hard-coding its ID, and distinguish session rollback
+from independently stored secure credentials.
 
 ## Architectural guardrails
 

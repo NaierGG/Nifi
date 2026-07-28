@@ -1,7 +1,7 @@
-# Stock Screener CLI
+# Nifi
 
-Stock Screener CLI is a Windows-friendly, interactive stock research tool for Command Prompt,
-Windows PowerShell, and PowerShell. It retrieves read-only market data, normalizes provider fields,
+Nifi is a Windows-friendly, interactive stock research tool for Command Prompt, Windows
+PowerShell 5.1, and PowerShell 7. It retrieves read-only market data, normalizes provider fields,
 applies validated filters, ranks eligible securities with versioned strategies, explains matches,
 shows risk and data-quality warnings, and saves local CSV or JSON snapshots.
 
@@ -38,14 +38,14 @@ py -3.12 -m venv .venv
 .venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 python -m pip install -e .
-stockscreener
+nifi
 ```
 
 If script execution policy prevents activation, activation is optional:
 
 ```powershell
 .venv\Scripts\python.exe -m pip install -e .
-.venv\Scripts\stockscreener.exe
+.venv\Scripts\nifi.exe
 ```
 
 ### Command Prompt
@@ -55,7 +55,7 @@ py -3.12 -m venv .venv
 .venv\Scripts\activate.bat
 python -m pip install --upgrade pip
 pip install -e .
-stockscreener
+nifi
 ```
 
 The equivalent module launch is:
@@ -64,7 +64,8 @@ The equivalent module launch is:
 python -m stock_screener
 ```
 
-Use `stockscreener --version` to verify the installed command.
+Use `nifi --version` to verify the installed command. The former `stockscreener` command remains
+available as a compatibility alias and launches the same Nifi application.
 
 ## First launch
 
@@ -107,8 +108,8 @@ The following shortened examples represent the Rich terminal output; exact wrapp
 the terminal width.
 
 ```text
-+------------------------ Stock Screener -------------------------+
-| Stock Screener 1.1.0                                            |
++----------------------------- Nifi ------------------------------+
+| Nifi 1.2.0                                                      |
 | Read-only informational software. Market data only; no trading. |
 +-----------------------------------------------------------------+
 
@@ -139,7 +140,7 @@ safe, unsafe, suitable, or a transaction candidate.
 Run the complete deterministic demonstration without a key, network request, or user-data write:
 
 ```powershell
-stockscreener --demo
+nifi --demo
 ```
 
 The demo uses nine fixed fictional records covering ordinary, low-priced, rapidly moving,
@@ -185,7 +186,10 @@ In `/start`, live providers follow a strict order: choose the provider, enter a 
 the hidden prompt, validate it, discover account capabilities, and only then choose a screening
 goal. A rejected key cannot reach the strategy or scan step; the user can retry, use Demo, or
 cancel. Strategies unsupported by the selected provider/account are visibly disabled with a
-reason. Demo remains offline and needs no key.
+reason. If a valid key has no usable stock universe or compatible screen, option `8` continues
+with the registered offline Demo instead of leaving the user at a dead end. Cancelling `/start`
+restores the prior provider/strategy session, while a key already written by the explicit secure
+storage step remains available and is not silently deleted. Demo remains offline and needs no key.
 
 ## Slash-command reference
 
@@ -334,8 +338,9 @@ creates a new run ID; it does not alter the old snapshot.
 
 ## Troubleshooting
 
-- **`stockscreener` is not recognized:** activate the virtual environment or run
-  `.venv\Scripts\stockscreener.exe` directly. Confirm `pip show stock-screener-cli`.
+- **`nifi` is not recognized:** activate the virtual environment or run
+  `.venv\Scripts\nifi.exe` directly. Confirm `pip show stock-screener-cli`. The legacy
+  `.venv\Scripts\stockscreener.exe` alias is also retained.
 - **PowerShell will not activate the environment:** use the executable paths directly; changing
   machine execution policy is not required.
 - **Terms appear again:** acceptance is version-specific, and a corrupt/invalid consent record is
@@ -366,10 +371,10 @@ complexity:
 ```powershell
 python -m pip install -e ".[standalone]"
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build_windows.ps1 -Python python
-dist\stockscreener\stockscreener.exe --demo
+dist\nifi\nifi.exe --demo
 ```
 
-The script builds from `packaging/stockscreener.spec`, includes the packaged Terms resource and
+The script builds from `packaging/nifi.spec`, includes the packaged Terms resource and
 keyring backends, disables UPX, and runs a version smoke test. `build/` and `dist/` are ignored and
 must not be committed. The generated executable is unsigned; release signing, installer/update
 delivery, and SmartScreen reputation remain deployment responsibilities.
@@ -423,10 +428,11 @@ history. New adapters remain read-only and cannot introduce trading or brokerage
   cache rights depend on the user's account and provider terms.
 - FMP universe access is account-dependent. Nifi prefers the official `stock-list` route and
   automatically uses the official `company-screener` route as a bounded active-equity fallback
-  when the former is not included in a valid account. Neither provider-defined route is claimed to
-  be a complete U.S. common-stock universe; FMP runs show a prominent universe warning. If both
-  routes are unavailable, use Demo or review the FMP account plan rather than expecting fabricated
-  data.
+  when the former is not included in a valid account, then tries `actively-trading-list` only when
+  its response includes enough documented fields to form canonical identities. None of these
+  provider-defined routes is claimed to be a complete U.S. common-stock universe; FMP runs show a
+  prominent universe warning. If all routes are unavailable or the active list lacks exchange
+  identity, Guided mode offers Demo rather than fabricating data.
 - No live FMP account is exercised by the automated release suite; provider schemas and
   entitlements can change.
 - Strategy thresholds, scores, and warnings are transparent deterministic research heuristics,

@@ -40,7 +40,7 @@ def test_first_launch_rejection_and_versioned_acceptance_are_safe(
         == 0
     )
     assert not (rejected / "configuration" / "config.json").exists()
-    assert "Acceptance is required to use Stock Screener. Exiting." in stream.getvalue()
+    assert "Acceptance is required to use Nifi. Exiting." in stream.getvalue()
 
     accepted = tmp_path / "accepted"
     first = SequenceReader(("Yes", "2", "/exit --yes"))

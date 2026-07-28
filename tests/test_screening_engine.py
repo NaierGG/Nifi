@@ -341,6 +341,22 @@ def test_capability_mismatch_stops_before_universe_or_fetch_calls() -> None:
     assert provider.fetch_requests == []
 
 
+def test_strategy_availability_uses_the_run_preflight_metric_rules() -> None:
+    strategies = create_strategy_registry()
+    service = StrategyService(strategies, create_metric_registry())
+    provider = DemoProvider()
+    capabilities = provider.capabilities().model_copy(
+        update={"supported_metrics": frozenset({"price"})}
+    )
+
+    missing = service.unavailable_requirements(strategies.get("rapid"), capabilities)
+
+    assert "metric:daily_change_pct" in missing
+    assert "metric:volume" in missing
+    assert "metric:dollar_volume" in missing
+    assert "metric:relative_volume" not in missing
+
+
 class PartialDemoProvider(DemoProvider):
     def fetch_records(
         self,

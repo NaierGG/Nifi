@@ -5,11 +5,11 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "stock-screener-cli"
 dynamic = ["version"]
-description = "A read-only, interactive command-line stock screener for Windows."
+description = "Nifi, a read-only interactive stock screener for Windows."
 readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "Proprietary" }
-authors = [{ name = "Stock Screener Contributors" }]
+authors = [{ name = "Nifi Contributors" }]
 keywords = ["stocks", "screener", "cli", "windows"]
 classifiers = [
   "Development Status :: 2 - Pre-Alpha",
@@ -43,6 +43,7 @@ standalone = [
 ]
 
 [project.scripts]
+nifi = "stock_screener.main:main"
 stockscreener = "stock_screener.main:main"
 
 [tool.setuptools.dynamic]

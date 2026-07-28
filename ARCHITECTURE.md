@@ -1,4 +1,4 @@
-# Stock Screener Architecture
+# Nifi Architecture
 
 ## 1. Architectural style and rules
 
@@ -30,10 +30,17 @@ Rules:
 - Shells: Command Prompt and Windows PowerShell/PowerShell after launching the executable. Slash commands are read by the application and are not shell commands.
 - Storage paths: platform-appropriate per-user local application-data directory, resolved without assuming a shell environment variable.
 - Encoding: UTF-8 for JSON/CSV; console encoding is detected. CSV defaults to UTF-8 with BOM for Excel compatibility.
-- Distribution: standard `pyproject.toml` wheel/editable installation with `stockscreener` and
-  `python -m stock_screener` entry paths. The optional Windows standalone target is an unsigned
-  PyInstaller one-folder bundle built from `packaging/stockscreener.spec`; PyInstaller is isolated
-  in the `standalone` extra and generated `build/`/`dist/` content is never source material.
+- Distribution: standard `pyproject.toml` wheel/editable installation with primary `nifi`, legacy
+  compatibility alias `stockscreener`, and `python -m stock_screener` entry paths. The optional
+  Windows standalone target is an unsigned PyInstaller one-folder bundle built from
+  `packaging/nifi.spec`; PyInstaller is isolated in the `standalone` extra and generated
+  `build/`/`dist/` content is never source material.
+
+Nifi is a display/entry-point brand migration, not a storage migration. The Python package,
+`PlatformDirs(appname="StockScreener")`, keyring service identifiers, log filenames, databases,
+and legacy environment aliases remain stable so an upgrade does not appear to lose consent,
+preferences, credentials, presets, history, exports, or cache state. New configuration may use
+`NIFI_LOG_LEVEL`; the legacy log-level variable remains a lower-precedence compatibility alias.
 
 ## 3. Current package and module structure
 
@@ -243,10 +250,14 @@ At selection and during local filter edits, the provider service uses static imp
 
 For FMP, `security_universe` is an adapter capability rather than a single-endpoint assumption.
 Discovery probes the official `stock-list` route first and, when that route is not included in a
-valid account, the official `company-screener` route. A successful fallback supplies a bounded
-active, non-ETF, non-fund provider-defined universe through the same canonical port and cache
-identity. If both routes are inaccessible, preflight keeps the capability unavailable and blocks
-dependent strategies without fabricating records.
+valid account, the official `company-screener` route, then the official `actively-trading-list`
+route. Runtime fallback occurs only for an authentication/entitlement rejection. Every HTTP 200
+universe probe must first produce at least one valid canonical identity; a symbol-only active-list
+response cannot satisfy the required exchange identity and is rejected without inventing a value
+or triggering per-symbol enrichment. A successful route supplies a response-bounded
+provider-defined universe through the same canonical port and logical cache identity. If no route
+can form canonical identities, preflight keeps the capability unavailable and blocks dependent
+strategies without fabricating records.
 
 ## 7. Screening pipeline
 
@@ -397,6 +408,11 @@ strategy choice. Strategy availability is derived from the account capability sn
 provider call occurs while a user is typing. Setup choices remain local until a provider/strategy
 action is validated, and cancel, Ctrl+C, or failure restores the prior session. A successfully
 stored credential is an explicit secure-store side effect and is never copied into session state.
+If every strategy is incompatible, the same availability projector keeps each one visible with a
+human-readable gap and offers the registered Demo descriptor as an offline recovery. Demo
+selection resumes the existing strategy and screening services; it does not synthesize commands or
+provider data. The cancellation copy explicitly distinguishes immutable session rollback from the
+credential-store side effect.
 Guided result browsing calls `ResultService` for immutable page/detail projections and uses compact
 TerminalPort methods rather than duplicating sorting or screening behavior.
 

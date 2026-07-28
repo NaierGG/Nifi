@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -84,26 +85,26 @@ class _FetchBundle:
     partial: bool
 
 
-def preflight_capabilities(
-    request: ScreeningRequest,
+def missing_capability_requirements(
     strategy: StrategyDefinition,
     capabilities: ProviderCapabilities,
-) -> None:
-    """Reject unavailable required features/filters before universe acquisition."""
+    *,
+    filter_metric_names: Iterable[str],
+    universe_id: str | None = None,
+) -> tuple[str, ...]:
+    """Return canonical capability gaps using the same rules as run preflight."""
 
     missing = [
         f"feature:{feature.value}"
         for feature in sorted(strategy.required_capabilities - capabilities.features)
     ]
-    if request.universe_id is not None and request.universe_id not in capabilities.universes:
-        missing.append(f"universe:{request.universe_id}")
+    if universe_id is not None and universe_id not in capabilities.universes:
+        missing.append(f"universe:{universe_id}")
     history_available = {
         ProviderFeature.HISTORICAL_PRICES,
         ProviderFeature.TECHNICAL_INPUT_DATA,
     }.issubset(capabilities.features)
-    required_filter_metrics = dict.fromkeys(
-        item.metric_name for item in request.filters if item.enabled
-    )
+    required_filter_metrics = dict.fromkeys(filter_metric_names)
     for metric_name in required_filter_metrics:
         if (
             metric_name in IDENTITY_METRICS
@@ -115,8 +116,24 @@ def preflight_capabilities(
         if metric_name in DERIVED_METRICS and history_available:
             continue
         missing.append(f"metric:{metric_name}")
+    return tuple(missing)
+
+
+def preflight_capabilities(
+    request: ScreeningRequest,
+    strategy: StrategyDefinition,
+    capabilities: ProviderCapabilities,
+) -> None:
+    """Reject unavailable required features/filters before universe acquisition."""
+
+    missing = missing_capability_requirements(
+        strategy,
+        capabilities,
+        filter_metric_names=(item.metric_name for item in request.filters if item.enabled),
+        universe_id=request.universe_id,
+    )
     if missing:
-        raise ProviderCapabilityError(tuple(missing))
+        raise ProviderCapabilityError(missing)
 
 
 class ScreeningEngine:

@@ -870,7 +870,10 @@ class TerminalShell:
         return frozenset(
             definition.strategy_id
             for definition in definitions
-            if definition.required_capabilities.issubset(capabilities.features)
+            if not self._strategy_service.unavailable_requirements(
+                definition,
+                capabilities,
+            )
         )
 
     def _show_capability_assessment_if_selected(self, state: SessionState) -> None:

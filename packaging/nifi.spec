@@ -1,4 +1,4 @@
-"""PyInstaller one-folder build definition for the Windows CLI."""
+"""PyInstaller one-folder build definition for the Nifi Windows CLI."""
 
 from pathlib import Path
 
@@ -26,7 +26,7 @@ executable = EXE(
     analysis.scripts,
     [],
     exclude_binaries=True,
-    name="stockscreener",
+    name="nifi",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -40,5 +40,5 @@ bundle = COLLECT(
     analysis.datas,
     strip=False,
     upx=False,
-    name="stockscreener",
+    name="nifi",
 )

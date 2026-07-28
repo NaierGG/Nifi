@@ -6,8 +6,10 @@ from dataclasses import dataclass
 
 from stock_screener.application.context import SessionState
 from stock_screener.domain.filters import FilterCondition
+from stock_screener.domain.providers import ProviderCapabilities
 from stock_screener.domain.strategies import StrategyDefinition
 from stock_screener.filters.registry import MetricRegistry
+from stock_screener.screening import missing_capability_requirements
 from stock_screener.strategies.registry import StrategyRegistry
 
 
@@ -32,6 +34,19 @@ class StrategyService:
 
     def get(self, name: str) -> StrategyDefinition:
         return self._strategies.get(name)
+
+    @staticmethod
+    def unavailable_requirements(
+        definition: StrategyDefinition,
+        capabilities: ProviderCapabilities,
+    ) -> tuple[str, ...]:
+        """Project default-screen gaps with the exact screening preflight rules."""
+
+        return missing_capability_requirements(
+            definition,
+            capabilities,
+            filter_metric_names=(condition.metric_name for condition in definition.default_filters),
+        )
 
     @staticmethod
     def requires_confirmation(state: SessionState, definition: StrategyDefinition) -> bool:

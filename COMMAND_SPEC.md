@@ -1,4 +1,4 @@
-# Interactive Command Specification
+# Nifi Interactive Command Specification
 
 ## 1. Command language
 
@@ -81,13 +81,18 @@ screening goal, then human-readable default-condition review. A credential-requi
 must obtain a key through the non-echoing secret reader and validate it before the strategy menu is
 shown. Account-aware capabilities disable unsupported strategies with a reason. A rejected key
 offers retry, Demo fallback when registered, or cancellation. `0` cancels and explicit back
-choices return to an earlier step. Running uses the existing screening service and immutable result
-snapshot, first showing a scan-start status. Post-run choices show compact results, focused detail,
-or finish the review; zero matches never offer or fabricate a ticker. The wizard commits validated
-replacement state only; cancellation, Ctrl+C, provider failure, or credential failure preserves
-the prior session state (credential storage itself remains an explicit independent secure action).
-Errors use existing provider, credential, capability, screening, and persistence codes. No
-generated slash-command text is executed.
+choices return to an earlier step. Availability uses the same broad-feature, default-filter metric,
+identity, and history-derived metric rules as run preflight. When no strategy is compatible, all
+strategies remain visible and disabled with human-readable gaps; if a registered Demo exists,
+option `8` switches to it and resumes strategy selection without a network call. Cancellation
+explains that the prior immutable session is restored while an API key already stored by an
+explicit secure action is not deleted. Running uses the existing screening service and immutable
+result snapshot, first showing a scan-start status. Post-run choices show compact results, focused
+detail, or finish the review; zero matches never offer or fabricate a ticker. The wizard commits
+validated replacement state only; cancellation, Ctrl+C, provider failure, or credential failure
+preserves the prior session state (credential storage itself remains an explicit independent
+secure action). Errors use existing provider, credential, capability, screening, and persistence
+codes. No generated slash-command text is executed.
 
 ### `/home`
 
@@ -148,7 +153,7 @@ Syntax:
 /scan <strategy-id> --defaults
 ```
 
-Input: one canonical strategy ID or Phase 6 alias: `rapid` -> `rapid-movers`, `volume` -> `volume-breakout`, `breakout` -> `technical-breakout`, `value` -> `undervalued`, plus `growth`, `quality`, and `custom`. With no argument, show current strategy and description. `list` shows versions and broad active-provider availability; `--available` hides entries whose required broad capabilities are unavailable. Selecting a built-in loads its versioned defaults. If active filters exist, confirmation is mandatory before they are replaced; a decline preserves the complete prior state. Custom has no defaults and retains current filters without confirmation. `--defaults` makes replacement intent explicit but does not bypass confirmation. Output: selected ID/version and the inspectable active filters. Exact definitions are in `STRATEGY_DEFINITIONS.md`. Errors: `E_STRATEGY_UNKNOWN`, `E_CONFIRMATION_DECLINED`, or provider errors while computing an availability list. Exact metric/capability compatibility is frozen and enforced by `/run` before universe acquisition as `E_CAPABILITY_METRIC`.
+Input: one canonical strategy ID or Phase 6 alias: `rapid` -> `rapid-movers`, `volume` -> `volume-breakout`, `breakout` -> `technical-breakout`, `value` -> `undervalued`, plus `growth`, `quality`, and `custom`. With no argument, show current strategy and description. `list` shows versions and active-provider availability using required features and default-filter metrics; history-derived metrics are compatible only when both historical-price and technical-input features exist. `--available` hides incompatible entries. Selecting a built-in loads its versioned defaults. If active filters exist, confirmation is mandatory before they are replaced; a decline preserves the complete prior state. Custom has no defaults and retains current filters without confirmation. `--defaults` makes replacement intent explicit but does not bypass confirmation. Output: selected ID/version and the inspectable active filters. Exact definitions are in `STRATEGY_DEFINITIONS.md`. Errors: `E_STRATEGY_UNKNOWN`, `E_CONFIRMATION_DECLINED`, or provider errors while computing an availability list. Current active-filter compatibility is frozen and enforced by `/run` before universe acquisition as `E_CAPABILITY_METRIC`.
 
 ### `/filter add`
 

@@ -1,4 +1,4 @@
-"""Process entry point for the stock screener CLI."""
+"""Process entry point for the Nifi CLI."""
 
 from __future__ import annotations
 
@@ -51,8 +51,8 @@ def build_argument_parser() -> argparse.ArgumentParser:
     """
 
     parser = argparse.ArgumentParser(
-        prog="stockscreener",
-        description="Read-only interactive stock screener for Windows.",
+        prog="nifi",
+        description="Nifi read-only interactive stock screener for Windows.",
     )
     parser.add_argument(
         "--version",
@@ -84,7 +84,7 @@ def main(
     active_console = console if console is not None else Console()
 
     if arguments.version:
-        active_console.print(f"stockscreener {__version__}", markup=False)
+        active_console.print(f"Nifi {__version__}", markup=False)
         return 0
 
     try:

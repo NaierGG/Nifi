@@ -1,9 +1,9 @@
-# Stock Screener Product Specification
+# Nifi Product Specification
 
 ## 1. Document status
 
 - Phase: 0 — product specification and architecture
-- Status: approved product baseline; Guided UX Core implementation has completed through Phase 11A
+- Status: approved product baseline; Guided UX Core and Nifi 1.2 productization are complete
 - Product type: interactive, read-only stock screening terminal application
 - Primary platforms: Windows 10 and Windows 11, in both Command Prompt and PowerShell
 - Supported runtime: CPython 3.12.x, 64-bit
@@ -12,8 +12,9 @@
   `risk-warnings-v1`, responsive result/detail views, SQLite presets/history/cache, and atomic
   CSV/JSON exports, Phase 9 security/reliability controls, standard Python packaging, and an
   optional maintainable PyInstaller one-folder build, and a registry-backed Guided UX layer with
-  persisted non-secret preferences. Retention controls, production signing/updates, legal
-  approval, and final provider licensing policy remain later work.
+  persisted non-secret preferences, account-aware Demo recovery, and canonical three-route FMP
+  universe discovery. Retention controls, production signing/updates, legal approval, and final
+  provider licensing policy remain later work.
 
 ## 2. Product objective
 
@@ -189,6 +190,10 @@ The exact canonical names and units are in `DATA_DICTIONARY.md`.
   strategy, scoring, risk, indicator, provider-mapping, and history semantics remain unchanged.
 - Guided cancellation, interruption, or provider failure preserves the previously valid immutable
   session. Advanced slash commands remain compatible.
+- When a valid live-provider credential lacks every compatible screen, Guided mode keeps the
+  unsupported strategies visible with human-readable reasons and offers a registry-discovered
+  offline Demo recovery. Cancelling restores session state but does not delete an independently
+  stored secure credential.
 - Guided menus, confirmations, and consent do not enter slash-command history. The autocomplete
   palette is non-floating, appears above the prompt, and fills the full available terminal width.
 

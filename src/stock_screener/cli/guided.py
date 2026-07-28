@@ -35,6 +35,10 @@ class _BackToProvider(Exception):
     """Internal control flow for one explicit wizard back action."""
 
 
+class _UseDemoProvider(Exception):
+    """Internal control flow for capability-recovery Demo selection."""
+
+
 class _GuidedEnded(Exception):
     """Internal control flow for end-of-input in a guided interaction."""
 
@@ -135,6 +139,12 @@ class GuidedFlow:
                         return original
                     provider_state, capabilities = provider_selection
                     continue
+                except _UseDemoProvider:
+                    provider_selection = self._select_demo(original)
+                    if provider_selection is None:
+                        return original
+                    provider_state, capabilities = provider_selection
+                    continue
                 if definition is None:
                     return original
                 selection = self.strategies.load(provider_state, definition)
@@ -144,7 +154,7 @@ class GuidedFlow:
                     reader,
                     GuidedMenuView(
                         title="Ready to continue",
-                        step="Step 3 of 3 — Review and run",
+                        step="Step 3 of 3 - Review and run",
                         summary=(
                             f"Data source: {provider_state.active_provider_id}",
                             f"Screen: {definition.display_name} v{definition.version}",
@@ -258,7 +268,7 @@ class GuidedFlow:
             reader,
             GuidedMenuView(
                 title="Choose a data source",
-                step="Step 1 of 3 — Data source",
+                step="Step 1 of 3 - Data source",
                 options=tuple(options),
                 prompt="Select a provider number, or 0 to cancel: ",
             ),
@@ -286,6 +296,27 @@ class GuidedFlow:
             selected = self.providers.select(
                 credential_state, credential_state.active_provider_id or ""
             )
+        capabilities = self.providers.account_capabilities(selected.state)
+        self.terminal.show_provider_selected(
+            selected.descriptor,
+            selected.credential_status,
+            selected.assessment,
+        )
+        return selected.state, capabilities
+
+    def _select_demo(
+        self,
+        state: SessionState,
+    ) -> tuple[SessionState, ProviderCapabilities] | None:
+        """Select the registered offline provider without hard-coding its ID."""
+
+        demo = next(
+            (descriptor for descriptor in self.providers.providers() if descriptor.is_demo),
+            None,
+        )
+        if demo is None:
+            return None
+        selected = self.providers.select(state, demo.provider_id)
         capabilities = self.providers.account_capabilities(selected.state)
         self.terminal.show_provider_selected(
             selected.descriptor,
@@ -371,7 +402,7 @@ class GuidedFlow:
             reader,
             GuidedMenuView(
                 title="The API key could not be validated",
-                step="Step 1 of 3 — Data source",
+                step="Step 1 of 3 - Data source",
                 summary=("No strategy or scan has been started.",),
                 options=tuple(options),
                 prompt="Select an option: ",
@@ -392,11 +423,9 @@ class GuidedFlow:
         by_number: dict[int, StrategyDefinition] = {}
         options: list[GuidedMenuOption] = []
         for number, definition in enumerate(definitions, start=1):
-            missing = tuple(
-                sorted(
-                    feature.value
-                    for feature in definition.required_capabilities - capabilities.features
-                )
+            missing = self.strategies.unavailable_requirements(
+                definition,
+                capabilities,
             )
             enabled = not missing
             options.append(
@@ -405,36 +434,108 @@ class GuidedFlow:
                     label=definition.display_name,
                     description=definition.description,
                     enabled=enabled,
-                    unavailable_reason=(
-                        "Provider/account does not support: " + ", ".join(missing)
-                        if missing
-                        else None
-                    ),
+                    unavailable_reason=(self._unavailable_reason(missing) if missing else None),
                 )
             )
             if enabled:
                 by_number[number] = definition
+        summary = [f"Data source: {capabilities.provider_id}"]
+        demo = next(
+            (
+                descriptor
+                for descriptor in self.providers.providers()
+                if descriptor.is_demo and descriptor.provider_id != capabilities.provider_id
+            ),
+            None,
+        )
+        if not by_number:
+            active_descriptor = next(
+                (
+                    descriptor
+                    for descriptor in self.providers.providers()
+                    if descriptor.provider_id == capabilities.provider_id
+                ),
+                None,
+            )
+            if active_descriptor is not None and active_descriptor.requires_api_key:
+                summary.append(
+                    "The API key is valid and remains securely stored, but this account "
+                    "cannot supply the data needed for a screen."
+                )
+            else:
+                summary.append("This data source cannot supply the data needed for a screen.")
+            summary.append("Choose Demo to continue offline, or select another data source.")
+            if demo is not None:
+                options.append(
+                    GuidedMenuOption(
+                        number=8,
+                        label=f"Continue with {demo.display_name}",
+                        description=(
+                            "Use deterministic offline sample data. No API key is required."
+                        ),
+                    )
+                )
         options.extend(
             (
-                GuidedMenuOption(number=9, label="Back to data source"),
-                GuidedMenuOption(number=0, label="Cancel"),
+                GuidedMenuOption(number=9, label="Choose another data source"),
+                GuidedMenuOption(
+                    number=0,
+                    label="Cancel setup",
+                    description=(
+                        "Restore the session from before /start. Stored credentials "
+                        "are not deleted."
+                    ),
+                ),
             )
         )
         choice = self._choice(
             reader,
             GuidedMenuView(
                 title="What kind of stocks do you want to find?",
-                step="Step 2 of 3 — Screening goal",
-                summary=(f"Data source: {capabilities.provider_id}",),
+                step="Step 2 of 3 - Screening goal",
+                summary=tuple(summary),
                 options=tuple(options),
-                prompt="Select a screening goal, or 0 to cancel: ",
+                prompt=(
+                    "Select an available number, or 0 to cancel: "
+                    if by_number
+                    else ("Select 8, 9, or 0: " if demo is not None else "Select 9 or 0: ")
+                ),
             ),
         )
+        if choice == 8 and demo is not None:
+            raise _UseDemoProvider
         if choice in {0, 9}:
             if choice == 9:
                 raise _BackToProvider
             return None
         return by_number[choice]
+
+    def _unavailable_reason(self, missing: tuple[str, ...]) -> str:
+        labels = tuple(self._requirement_label(item) for item in missing)
+        visible = labels[:3]
+        remaining = len(labels) - len(visible)
+        suffix = f", and {remaining} more" if remaining else ""
+        return f"Missing {', '.join(visible)}{suffix}."
+
+    def _requirement_label(self, requirement: str) -> str:
+        kind, separator, value = requirement.partition(":")
+        if not separator:
+            return "required provider data"
+        if kind == "metric":
+            return self.formatter.label(value).casefold()
+        if kind == "universe":
+            return "requested stock universe"
+        feature_labels = {
+            "security_universe": "stock universe",
+            "quote_data": "quote data",
+            "company_profiles": "company profiles",
+            "fundamental_ratios": "fundamental ratios",
+            "financial_statements": "financial statements",
+            "historical_prices": "historical prices",
+            "technical_input_data": "technical price history",
+            "usage_rate_limits": "usage information",
+        }
+        return feature_labels.get(value, "required provider data")
 
     def _show_conditions(
         self,

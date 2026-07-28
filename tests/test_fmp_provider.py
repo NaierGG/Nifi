@@ -14,6 +14,7 @@ from stock_screener.application.filters import FilterService
 from stock_screener.domain.credentials import SecretValue
 from stock_screener.domain.errors import (
     ProviderAuthenticationError,
+    ProviderMalformedResponseError,
 )
 from stock_screener.domain.market_data import (
     FinancialStatementType,
@@ -68,6 +69,7 @@ class FixtureApi:
             "full": fixture("history.json"),
             "stock-list": fixture("stock_list.json"),
             "company-screener": fixture("profile.json"),
+            "actively-trading-list": fixture("stock_list.json"),
         }
         body = self.body_by_endpoint.get(endpoint, bodies.get(endpoint, b"[]"))
         return httpx.Response(status, content=body, request=request)
@@ -349,6 +351,7 @@ def test_capability_discovery_reports_subscription_gaps_without_fabrication() ->
     for endpoint in (
         "stock-list",
         "company-screener",
+        "actively-trading-list",
         "quote",
         "ratios-ttm",
         "key-metrics-ttm",
@@ -396,6 +399,62 @@ def test_company_screener_is_used_when_stock_list_is_not_in_account_plan() -> No
     assert screener_requests[1].url.params["limit"] == "10000"
     assert screener_requests[1].url.params["isActivelyTrading"] == "true"
     assert sum(request.url.path.endswith("stock-list") for request in api.requests) == 1
+    assert not any(request.url.path.endswith("actively-trading-list") for request in api.requests)
+    adapter.close()
+
+
+def test_actively_trading_list_is_used_when_two_primary_routes_are_not_permitted() -> None:
+    api = FixtureApi()
+    api.status_by_endpoint["stock-list"] = 403
+    api.status_by_endpoint["company-screener"] = 403
+    adapter = provider(api)
+
+    capabilities = adapter.discover_capabilities(credential())
+    page = adapter.security_universe(ProviderUniverseRequest(limit=2), credential())
+
+    assert ProviderFeature.SECURITY_UNIVERSE in capabilities.features
+    assert capabilities.universes == ("listed-stocks",)
+    assert tuple(item.symbol for item in page.securities) == ("AAA", "BBB")
+    assert not any(
+        limitation.feature is ProviderFeature.SECURITY_UNIVERSE
+        and limitation.reason is CapabilityLimitationReason.SUBSCRIPTION
+        for limitation in capabilities.limitations
+    )
+    active_requests = [
+        request for request in api.requests if request.url.path.endswith("actively-trading-list")
+    ]
+    assert len(active_requests) == 2
+    assert all(not request.url.params for request in active_requests)
+    assert sum(request.url.path.endswith("stock-list") for request in api.requests) == 1
+    assert sum(request.url.path.endswith("company-screener") for request in api.requests) == 1
+    adapter.close()
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"[]",
+        b'[{"symbol":"AAA","name":"Alpha"}]',
+    ],
+)
+def test_actively_trading_list_requires_a_canonical_exchange(body: bytes) -> None:
+    api = FixtureApi()
+    api.status_by_endpoint["stock-list"] = 403
+    api.status_by_endpoint["company-screener"] = 403
+    api.body_by_endpoint["actively-trading-list"] = body
+    adapter = provider(api)
+
+    capabilities = adapter.discover_capabilities(credential())
+
+    assert ProviderFeature.SECURITY_UNIVERSE not in capabilities.features
+    assert any(
+        limitation.feature is ProviderFeature.SECURITY_UNIVERSE
+        and limitation.reason is CapabilityLimitationReason.UNVERIFIED
+        and "canonical security identities" in limitation.message
+        for limitation in capabilities.limitations
+    )
+    with pytest.raises(ProviderMalformedResponseError):
+        adapter.security_universe(ProviderUniverseRequest(limit=10), credential())
     adapter.close()
 
 

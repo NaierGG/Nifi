@@ -1,4 +1,4 @@
-# Test Strategy
+# Nifi Test Strategy
 
 ## 1. Purpose and quality gates
 
@@ -204,9 +204,9 @@ Tests must not assume POSIX signals, permissions, separators, home paths, atomic
 - Decimal contexts, sort locale, timezone, and encoding are explicit.
 - Network is denied in unit/contract/integration suites except opt-in live smoke.
 - Phase 5 FMP and HTTP tests use HTTPX `MockTransport` plus minimized sanitized synthetic fixtures to assert endpoint mapping, percentage/ratio normalization, timestamps/fiscal periods/currencies, pagination, safe prefilters, batching fallback, cache reuse, partial results, subscription gaps, timeouts, retry/response-size bounds, authentication non-retry, rate-limit translation, redirects, and secret redaction without live network access. Request-budget regressions assert that a successful quote-only batch does not perform profile N+1 calls, capability discovery honors its credential-generation/TTL cache, and hostile ambient SOCKS proxy variables cannot break client construction.
-- FMP account-capability regressions deny `stock-list` while allowing `company-screener`, assert
-  that `security_universe` remains available, verify the bounded active-equity runtime request, and
-  separately deny both routes to preserve an honest subscription limitation.
+- FMP account-capability regressions deny `stock-list` while allowing `company-screener`, then deny
+  both routes while allowing `actively-trading-list`. They verify canonical route selection and
+  runtime reuse, plus empty/symbol-only active-list rejection so no exchange is fabricated.
 - A manual FMP integration smoke is opt-in only: select `fmp`, enter the key through `/apikey set`, then run `/provider probe <symbol>`. It is excluded from the automated suite and must never record a credential or licensed response.
 - Temporary paths are isolated and cleaned; failed tests preserve a sanitized artifact path when useful.
 
@@ -242,7 +242,9 @@ Release-blocking coverage includes:
 - `/start` cancellation rollback, registry menus, Demo execution, choose-again/load-only, zero
   matches, persistent Guided Home, result browsing, secure credential input/fallback, validation
   before strategy selection, rejected-key recovery, account capability restrictions, provider
-  failure, Ctrl+C, and secret non-disclosure;
+  failure, Ctrl+C, and secret non-disclosure. A valid-key/no-universe regression proves the
+  numbered Demo recovery, and a cancellation regression distinguishes session rollback from the
+  independently stored credential;
 - full-word exit confirmation, decline, retry, bypass, disabled confirmation, and Ctrl+C;
 - centralized display formatting for currency, percentage, multiples, relative volume,
   K/M/B/T boundaries, negatives, missing/stale/non-finite values, full mode, and canonical-value
@@ -254,6 +256,11 @@ Release-blocking coverage includes:
 The complete suite remains branch-aware with an aggregate minimum of 90%. It is rerun under
 `ResourceWarning`-as-error, and the established Ruff, mypy, Bandit, detect-secrets, pip-audit, and
 dependency-consistency gates remain mandatory.
+
+Packaging regressions assert primary `nifi` plus legacy `stockscreener` entry metadata, title-cased
+Nifi version output, version-aware re-consent for Terms `2026-07-28`, and the optional `nifi.exe`
+one-folder recipe with UPX disabled. The deterministic installed flow is rendered through a strict
+CP949 text stream so non-encodable UX punctuation cannot regress legacy Windows consoles.
 
 ## 11. Context-aware command palette test boundary
 

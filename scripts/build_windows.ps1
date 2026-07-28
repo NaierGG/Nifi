@@ -7,8 +7,8 @@ $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 
 $projectRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).Path
-$specPath = Join-Path $projectRoot "packaging\stockscreener.spec"
-$executablePath = Join-Path $projectRoot "dist\stockscreener\stockscreener.exe"
+$specPath = Join-Path $projectRoot "packaging\nifi.spec"
+$executablePath = Join-Path $projectRoot "dist\nifi\nifi.exe"
 
 Push-Location $projectRoot
 try {

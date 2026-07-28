@@ -320,6 +320,12 @@ class FmpProvider:
                 {"limit": "1"},
                 IDENTITY_METRICS,
             ),
+            (
+                ProviderFeature.SECURITY_UNIVERSE,
+                "actively-trading-list",
+                {},
+                IDENTITY_METRICS,
+            ),
             (ProviderFeature.QUOTE_DATA, "quote", {"symbol": "AAPL"}, QUOTE_METRICS),
             (
                 ProviderFeature.FUNDAMENTAL_RATIOS,
@@ -366,7 +372,7 @@ class FmpProvider:
             if feature is ProviderFeature.SECURITY_UNIVERSE and feature in available_features:
                 continue
             try:
-                self._request_array(path, params, credential)
+                payload = self._request_array(path, params, credential)
             except ProviderAuthenticationError:
                 if not profile_validated:
                     raise
@@ -393,6 +399,22 @@ class FmpProvider:
                     )
                 )
             else:
+                if feature is ProviderFeature.SECURITY_UNIVERSE:
+                    try:
+                        self._canonical_universe_payload(path, payload)
+                    except ProviderMalformedResponseError:
+                        limitations.append(
+                            ProviderCapabilityLimitation(
+                                feature=feature,
+                                reason=CapabilityLimitationReason.UNVERIFIED,
+                                metrics=tuple(sorted(metrics)),
+                                message=(
+                                    "The endpoint response could not form canonical security "
+                                    "identities."
+                                ),
+                            )
+                        )
+                        continue
                 if path == "profile":
                     profile_validated = True
                 if feature is ProviderFeature.SECURITY_UNIVERSE:
@@ -947,13 +969,19 @@ class FmpProvider:
 
         if self._universe_endpoint == "company-screener":
             return self._company_screener_universe(credential)
+        if self._universe_endpoint == "actively-trading-list":
+            return self._actively_trading_universe(credential)
         try:
             rows = self._get_many("stock-list", {}, credential, FmpListedStockDto)
         except ProviderAuthenticationError:
-            return self._company_screener_universe(credential)
+            try:
+                return self._company_screener_universe(credential)
+            except ProviderAuthenticationError:
+                return self._actively_trading_universe(credential)
+        identities = self._listed_identities(rows)
         with self._universe_lock:
             self._universe_endpoint = "stock-list"
-        return tuple(map_listed_stock(row) for row in rows)
+        return identities
 
     def _company_screener_universe(
         self,
@@ -970,9 +998,61 @@ class FmpProvider:
             credential,
             FmpProfileDto,
         )
+        identities = self._profile_identities(rows)
         with self._universe_lock:
             self._universe_endpoint = "company-screener"
-        return tuple(self._profile_identity(row) for row in rows)
+        return identities
+
+    def _actively_trading_universe(
+        self,
+        credential: SecretValue,
+    ) -> tuple[SecurityIdentity, ...]:
+        rows = self._get_many(
+            "actively-trading-list",
+            {},
+            credential,
+            FmpListedStockDto,
+        )
+        identities = self._listed_identities(rows)
+        with self._universe_lock:
+            self._universe_endpoint = "actively-trading-list"
+        return identities
+
+    def _canonical_universe_payload(
+        self,
+        path: str,
+        payload: list[Any],
+    ) -> tuple[SecurityIdentity, ...]:
+        if path == "company-screener":
+            return self._profile_identities(self._validated_array(payload, FmpProfileDto))
+        if path in {"stock-list", "actively-trading-list"}:
+            return self._listed_identities(self._validated_array(payload, FmpListedStockDto))
+        raise ProviderMalformedResponseError
+
+    @staticmethod
+    def _listed_identities(
+        rows: tuple[FmpListedStockDto, ...],
+    ) -> tuple[SecurityIdentity, ...]:
+        try:
+            identities = tuple(map_listed_stock(row) for row in rows)
+        except ValueError:
+            raise ProviderMalformedResponseError from None
+        if not identities:
+            raise ProviderMalformedResponseError
+        return identities
+
+    @classmethod
+    def _profile_identities(
+        cls,
+        rows: tuple[FmpProfileDto, ...],
+    ) -> tuple[SecurityIdentity, ...]:
+        try:
+            identities = tuple(cls._profile_identity(row) for row in rows)
+        except ValueError:
+            raise ProviderMalformedResponseError from None
+        if not identities:
+            raise ProviderMalformedResponseError
+        return identities
 
     @staticmethod
     def _profile_identity(row: FmpProfileDto) -> SecurityIdentity:

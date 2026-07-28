@@ -2,7 +2,7 @@
 
 ## Supported state
 
-The project has a verified Windows-friendly MVP (`1.1.0`) with Guided/Advanced interaction and a
+The project has a verified Windows-friendly MVP (`1.2.0`) with Guided/Advanced interaction and a
 context-aware command palette, but has not released a signed, supported production artifact.
 Implementation remains read-only: provider acquisition, local screening/analytics, result/detail
 views, secret-free presets/history, hardened atomic local exports, normalized provider caching,

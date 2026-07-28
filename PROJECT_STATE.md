@@ -2,6 +2,110 @@
 
 ## Current phase
 
+**Nifi 1.2.0 productization and live-provider recovery: Complete**
+
+Completion date: 2026-07-28
+
+The application/package version is `1.2.0`. Strategy and score definitions remain `1.0.0`;
+persistence, history, cache, preset, and export schemas remain unchanged. Terms version advances
+to `2026-07-28` and uses the existing version-aware re-consent schema.
+
+### Delivered
+
+- Made `nifi` the primary installed console command and Nifi the complete display brand.
+  `stockscreener` and `python -m stock_screener` remain compatibility entry paths. Existing
+  `PlatformDirs(appname="StockScreener")`, keyring service identifiers, databases, log filenames,
+  and the legacy log-level environment variable remain stable so upgrading does not appear to lose
+  settings, credentials, or research data. `NIFI_LOG_LEVEL` is the new primary environment name.
+- Renamed the optional maintainable PyInstaller one-folder target to `nifi.exe`, removed the stale
+  `stockscreener.spec`, retained UPX-off packaging, built the bundle, and exercised its complete
+  offline Guided demo.
+- Branded the packaged Terms heading for Nifi. A prior `2026-07-21` acceptance now correctly
+  triggers one re-consent for `2026-07-28`; the stored schema still contains only acceptance,
+  version, and timestamp.
+- Added the official FMP `actively-trading-list` as a third account-compatible universe route after
+  `stock-list` and `company-screener`. HTTP 200 responses must form at least one complete canonical
+  identity before the capability is advertised. Empty or symbol-only responses are rejected; the
+  adapter never invents an exchange or starts uncontrolled per-symbol enrichment.
+- Unified strategy-menu availability with screening preflight for required features, default
+  filter metrics, identity metrics, and locally derivable technical metrics.
+- Replaced the all-strategies-disabled dead end with a numbered Guided recovery. A valid API key
+  with insufficient account data is explained as such, unsupported strategies remain visible with
+  human-readable reasons, option `8` selects the registered offline Demo without hard-coding its
+  provider ID, and strategy selection resumes through the existing services.
+- Clarified that cancelling `/start` restores immutable session state but does not silently delete
+  a credential already written by an explicit secure-storage action.
+- Removed non-CP949 punctuation from runtime UX after an actual Korean Windows console smoke
+  exposed an encoding crash. A strict CP949 full-demo regression now protects this path.
+- Updated `README.md`, contracts, FMP mapping, test strategy, security/status documentation, and
+  repository guidance to match the implemented behavior.
+
+### Verification
+
+- Full branch-aware suite: **465 passed** on Windows, CPython 3.12.13.
+- Aggregate branch-aware coverage: **90.29%**, above the required 90%.
+- ResourceWarning-as-error suite: **465 passed**, with no resource warning.
+- Ruff format/check, Ruff lint, and mypy passed for all 130 source/test files.
+- Bandit produced no findings. Scoped detect-secrets returned an empty `results` object.
+- pip-audit reported no known vulnerabilities; unpublished local
+  `stock-screener-cli 1.2.0` was correctly skipped. `pip check` reported no broken requirements.
+- Editable installation succeeded. `Nifi --version`, legacy `stockscreener --version`, and
+  `python -m stock_screener --version` each reported `Nifi 1.2.0`.
+- Both `.venv\Scripts\Nifi.exe --demo` and the generated `dist\nifi\nifi.exe --demo` completed the
+  complete offline Terms, Guided Home, provider, strategy, conditions, screen, results, detail,
+  Home, and exit flow with status 0 on the active CP949 Windows console.
+- Synthetic no-universe tests proved valid-key Demo recovery, secret non-disclosure, and the
+  distinction between session rollback and credential persistence. No real API key or live
+  provider request was used.
+
+Exact successful commands:
+
+```powershell
+.venv\Scripts\python.exe -m ruff format .
+.venv\Scripts\python.exe -m ruff format --check .
+.venv\Scripts\python.exe -m ruff check .
+.venv\Scripts\python.exe -m mypy src tests
+.venv\Scripts\python.exe -m pytest -q
+.venv\Scripts\python.exe -W error::ResourceWarning -m pytest -q
+.venv\Scripts\python.exe -m bandit -q -r src -f txt
+.venv\Scripts\python.exe -m detect_secrets scan --all-files --exclude-files '(^|[\\/])(\.venv|\.git|\.mypy_cache|\.pytest_cache|\.ruff_cache|build|dist)([\\/]|$)' .
+$auditCache = Join-Path ([IO.Path]::GetTempPath()) 'nifi-pip-audit-cache'
+$env:PYTHONUTF8='1'; .venv\Scripts\python.exe -m pip_audit --local --cache-dir $auditCache --progress-spinner off
+.venv\Scripts\python.exe -m pip check
+$env:PYTHONUTF8='1'; .venv\Scripts\python.exe -m pip install --no-build-isolation -e .
+.venv\Scripts\Nifi.exe --version
+.venv\Scripts\stockscreener.exe --version
+.venv\Scripts\python.exe -m stock_screener --version
+$env:NO_COLOR='1'; .venv\Scripts\Nifi.exe --demo
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\build_windows.ps1 -Python .\.venv\Scripts\python.exe
+$env:NO_COLOR='1'; .\dist\nifi\nifi.exe --demo
+git diff --check
+```
+
+### Files added and retired
+
+- Added `packaging/nifi.spec`.
+- Retired `packaging/stockscreener.spec`; the installed `stockscreener` console alias remains.
+- No generated `build/` or `dist/` artifact is tracked by Git.
+
+### Known limitations
+
+- No live FMP account was exercised. Endpoint availability, schema details, quotas, latency,
+  delayed/real-time status, and licensing remain account/provider dependent.
+- FMP's current active-list description does not guarantee exchange identity. Nifi therefore uses
+  that fallback only when the actual response is canonicalizable; some accounts will still require
+  the offline Demo or an account-plan change.
+- Guided and Advanced UI copy remains English. Runtime output is now strict-CP949 safe, but Korean
+  localization and a broader Windows accessibility/code-page matrix remain future work.
+- Existing local storage/keyring/log identifiers intentionally retain `StockScreener` internally
+  for upgrade compatibility. This is not a user-facing executable or display brand.
+- The generated standalone bundle is unsigned. Real Windows Credential Manager use in that bundle
+  was not tested with a live secret; automated credential tests use injected stores and synthetic
+  canaries.
+- Final Terms wording has not been represented as legal-counsel approved.
+
+## Post-1.1 Guided UX and command-palette remediation (historical)
+
 **Post-1.1 Guided UX and command-palette remediation: Complete**
 
 Completion date: 2026-07-27

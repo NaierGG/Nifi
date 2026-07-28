@@ -1,4 +1,4 @@
-STOCK SCREENER TERMS OF USE
+NIFI TERMS OF USE
 
 1. Informational purpose. This application provides stock-screening information only. It does not provide investment, legal, tax, or financial advice.
 

@@ -47,7 +47,7 @@ from stock_screener.storage.repositories import (
 )
 from stock_screener.utilities.clock import Clock, SystemClock
 
-CURRENT_TERMS_VERSION = "2026-07-21"
+CURRENT_TERMS_VERSION = "2026-07-28"
 TERMS_DISCLAIMER = (
     "This read-only tool provides informational screening only, not investment advice. "
     "Data may be delayed, incomplete, or inaccurate. The application never trades, and "
@@ -74,7 +74,7 @@ def create_application_context(
     active_cache_directory = cache_directory or Path(directories.user_cache_dir)
     active_log_directory = log_directory or Path(directories.user_log_dir)
     settings = ApplicationSettings(
-        application_name="Stock Screener",
+        application_name="Nifi",
         version=__version__,
         demo_mode=demo_mode,
         data_directory=active_data_directory,
@@ -156,7 +156,10 @@ def create_application_context(
 
 
 def _log_level_from_environment() -> LogLevel:
-    raw = os.environ.get("STOCKSCREENER_LOG_LEVEL", LogLevel.INFO.value).casefold()
+    raw = os.environ.get(
+        "NIFI_LOG_LEVEL",
+        os.environ.get("STOCKSCREENER_LOG_LEVEL", LogLevel.INFO.value),
+    ).casefold()
     try:
         return LogLevel(raw)
     except ValueError:

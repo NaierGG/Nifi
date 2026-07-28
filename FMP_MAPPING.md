@@ -7,7 +7,7 @@
 - API generation: current FMP stable API
 - Base URL: `https://financialmodelingprep.com/stable/`
 - Authentication: the API key is sent only in the HTTPS `apikey` request header. Query-string authentication is not used because URLs are more likely to be retained by intermediaries.
-- Review date: 2026-07-27
+- Review date: 2026-07-28
 
 The implementation was checked against FMP's [stable API reference](https://site.financialmodelingprep.com/developer/docs/stable), [stable API quickstart and error guidance](https://site.financialmodelingprep.com/developer/docs), [changelog](https://site.financialmodelingprep.com/developer/docs/changelog), and current official field guides for [quotes](https://site.financialmodelingprep.com/education/index-articles/instant-stock-intelligence-a-comprehensive-guide-to-fmps-quote-api), [TTM ratios](https://site.financialmodelingprep.com/how-to/beyond-pe-screening-scoring-and-ranking-stocks-with-fmp-ttm-ratios-api), and [income statements](https://site.financialmodelingprep.com/how-to/fundamentals-at-your-fingertips-fmp-income-statement-api-essentials). FMP plans, endpoint entitlements, history depth, and quotas can vary by account and can change. Static adapter capabilities therefore mean “implemented by this adapter,” while `/provider capabilities` performs an explicit account probe.
 
@@ -19,6 +19,7 @@ No licensed FMP response is committed. `tests/fixtures/fmp/` contains minimized,
 |---|---|---|
 | `stock-list` | Preferred listed-security universe source, normalized-cache backed and exposed as bounded cursor pages | `SecurityIdentity` |
 | `company-screener` | Account-compatible active-equity universe fallback and safe provider-side subset of prefilters | `SecurityIdentity` candidates |
+| `actively-trading-list` | Third account-compatible universe fallback when both earlier routes reject the account; accepted only when every returned row can form a canonical identity | `SecurityIdentity` candidates |
 | `profile?symbol=` | On-demand identity/classification and reported-currency enrichment; price/market-cap/average-volume fallback; credential validation | `SecurityIdentity`, profile-derived observations |
 | `quote?symbol=` | Account capability probe and fallback when batch quote access is unavailable | Quote observations |
 | `batch-quote?symbols=` | Bounded quote batches, maximum 100 by default; primary source for quote-only screening plans | Quote observations |
@@ -32,12 +33,24 @@ No licensed FMP response is committed. `tests/fixtures/fmp/` contains minimized,
 The provider's profile bulk download is documented as four `part` values and is rate-limited. The
 adapter does not automatically download those four large parts. Account capability discovery first
 probes `stock-list`; when a valid account returns an entitlement error, it probes the documented
-`company-screener` endpoint and accepts `security_universe` when that fallback is available. The
-selected route is retained only for the adapter process. Runtime fallback requests active,
-non-ETF, non-fund rows with a bounded `limit=10000`, maps them through the same canonical
-`SecurityIdentity` boundary, and persists only the normalized tuple under the existing logical
-`listed-stocks` cache identity. If neither endpoint is available, the capability remains unavailable
-and no universe is fabricated. No validated provider DTO or raw payload is written to disk.
+`company-screener` endpoint, then the documented `actively-trading-list` endpoint as a third
+account-compatible route. The selected route is retained only for the adapter process. Runtime
+fallback occurs only after an authentication/entitlement rejection; transient and malformed
+responses do not silently switch sources. `company-screener` requests active, non-ETF, non-fund
+rows with a bounded `limit=10000`. `actively-trading-list` has no assumed undocumented pagination
+parameter, so the existing decoded-byte and 100,000-item JSON limits bound its full-list response.
+Every successful universe probe is validated through the canonical identity mapper before
+`security_universe` is advertised.
+
+The current official description guarantees symbol/name for actively traded entries but does not
+guarantee an exchange field. Canonical `SecurityIdentity` requires a real exchange to prevent
+ambiguous instrument IDs. Nifi therefore accepts this third route only when the response also
+supplies a valid documented exchange alias; an empty response or symbol-only response is rejected
+as unverified/malformed. It does not invent an `UNKNOWN` exchange and does not perform uncontrolled
+per-symbol profile/quote enrichment. All accepted routes persist only the normalized tuple under
+the existing logical `listed-stocks` cache identity. If none can form canonical identities, the
+capability remains unavailable and no universe is fabricated. No validated provider DTO or raw
+payload is written to disk.
 
 ## Provider-side prefiltering
 
@@ -136,9 +149,11 @@ FMP does not document a direct current stable forward-P/E field. `forward_pe` is
 - History always requires explicit `from` and `to` bounds.
 - `stock-list` is a provider-defined global listed-security feed. The account-compatible
   `company-screener` fallback is a provider-defined active, non-ETF, non-fund equity subset bounded
-  at 10,000 rows. Neither route is a guaranteed complete U.S. common-stock universe. The first
-  universe page carries a structured limitation diagnostic and FMP screens render it prominently.
-  No country/exchange/security-type completeness is inferred.
+  at 10,000 rows. The third `actively-trading-list` route is a provider-defined set of active
+  instruments bounded by response bytes/items and is usable only when canonical exchange identity
+  is present. None is a guaranteed complete U.S. common-stock universe. The first universe page
+  carries a structured limitation diagnostic and FMP screens render it prominently. No
+  country/exchange/security-type completeness is inferred.
 - TTM endpoints do not always expose an upstream observation timestamp. In that case the
   retrieval time remains an observation watermark, not proof that the underlying TTM values are
   fresh; the capability report discloses this limitation.

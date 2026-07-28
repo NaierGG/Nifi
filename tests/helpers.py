@@ -28,8 +28,8 @@ from stock_screener.storage.preferences import MemoryPreferenceRepository
 from stock_screener.storage.repositories import MemoryProviderCache, MemoryResearchRepository
 from stock_screener.strategies import create_strategy_registry
 
-TERMS_VERSION = "2026-07-21"
-ACCEPTED_AT = datetime(2026, 7, 21, 12, 30, tzinfo=UTC)
+TERMS_VERSION = "2026-07-28"
+ACCEPTED_AT = datetime(2026, 7, 28, 12, 30, tzinfo=UTC)
 
 
 class FixedClock:
@@ -113,8 +113,8 @@ def application_context(
         current_consent(version=active_terms.version) if accepted else None
     )
     settings = ApplicationSettings(
-        application_name="Stock Screener",
-        version="1.1.0",
+        application_name="Nifi",
+        version="1.2.0",
         demo_mode=demo_mode,
         data_directory=data_directory,
         cache_directory=cache_directory,

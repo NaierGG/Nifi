@@ -6,10 +6,12 @@ from datetime import UTC
 from io import StringIO
 from pathlib import Path
 
+import pytest
 from platformdirs import PlatformDirs
 from rich.console import Console
 
-from stock_screener.bootstrap import create_application_context
+from stock_screener.application.observability import LogLevel
+from stock_screener.bootstrap import _log_level_from_environment, create_application_context
 from stock_screener.providers.demo import DemoProvider
 from stock_screener.providers.fmp import FmpProvider
 from stock_screener.storage.configuration import FileConsentStore, MemoryConsentStore
@@ -40,6 +42,10 @@ def test_demo_context_uses_non_persistent_store(
 
     context = create_application_context(console=console, demo_mode=True)
 
+    assert context.settings.application_name == "Nifi"
+    assert context.settings.version == "1.2.0"
+    assert context.terms.version == "2026-07-28"
+    assert context.terms.body.startswith("NIFI TERMS OF USE")
     assert isinstance(context.consent_store, MemoryConsentStore)
     assert context.consent_store.load().record is None
     assert context.provider_registry.get("demo").descriptor().requires_api_key is False
@@ -52,3 +58,21 @@ def test_system_clock_is_timezone_aware_utc() -> None:
     current = SystemClock().now()
 
     assert current.tzinfo is UTC
+
+
+def test_nifi_log_level_precedes_the_legacy_environment_alias(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("STOCKSCREENER_LOG_LEVEL", "warning")
+    monkeypatch.setenv("NIFI_LOG_LEVEL", "error")
+
+    assert _log_level_from_environment() is LogLevel.ERROR
+
+
+def test_legacy_log_level_environment_alias_remains_compatible(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("NIFI_LOG_LEVEL", raising=False)
+    monkeypatch.setenv("STOCKSCREENER_LOG_LEVEL", "warning")
+
+    assert _log_level_from_environment() is LogLevel.WARNING

@@ -56,11 +56,11 @@ def test_first_run_acceptance_persists_only_required_fields(
     payload = json.loads(path.read_text(encoding="utf-8"))
     assert payload == {
         "accepted": True,
-        "terms_version": "2026-07-21",
-        "accepted_at": "2026-07-21T12:30:00Z",
+        "terms_version": "2026-07-28",
+        "accepted_at": "2026-07-28T12:30:00Z",
     }
     assert reader.choice_prompts[0] == CONSENT_PROMPT
-    assert "Terms of Use version 2026-07-21 accepted." in stream.getvalue()
+    assert "Terms of Use version 2026-07-28 accepted." in stream.getvalue()
 
 
 def test_invalid_input_explains_and_retries(
@@ -138,7 +138,7 @@ def test_rejection_terminates_without_false_acceptance(
     assert not path.exists()
     assert reader.position == 1
     output = stream.getvalue()
-    assert "Acceptance is required to use Stock Screener. Exiting." in output
+    assert "Acceptance is required to use Nifi. Exiting." in output
     assert "Available commands" not in output
 
 
@@ -203,7 +203,7 @@ def test_naive_acceptance_timestamp_is_rejected() -> None:
     with pytest.raises(ValidationError, match="timezone-aware"):
         ConsentRecord(
             accepted=True,
-            terms_version="2026-07-21",
+            terms_version="2026-07-28",
             accepted_at=ACCEPTED_AT.replace(tzinfo=None),
         )
 
