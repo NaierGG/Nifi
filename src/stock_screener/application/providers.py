@@ -28,6 +28,7 @@ from stock_screener.domain.market_data import ProviderFetchResult
 from stock_screener.domain.providers import (
     CapabilityAssessment,
     CredentialValidation,
+    CredentialValidationState,
     ProviderCapabilities,
     ProviderDescriptor,
     ProviderFetchRequest,
@@ -195,7 +196,19 @@ class ProviderService:
         if lookup.credential is None:
             raise CredentialMissingError
         self._capability_cache.pop(descriptor.provider_id, None)
-        return self._safe_validate(provider, lookup.credential)
+        validation = self._safe_validate(provider, lookup.credential)
+        credential_state = (
+            CredentialState.VALID
+            if validation.state is CredentialValidationState.VALID
+            else CredentialState.REJECTED
+            if validation.state is CredentialValidationState.REJECTED
+            else None
+        )
+        if credential_state is not None:
+            self._credentials.mark_validation(descriptor.provider_id, credential_state)
+        else:
+            self._credentials.clear_validation(descriptor.provider_id)
+        return validation
 
     def usage(self, state: SessionState) -> ProviderUsage:
         provider = self.active_provider(state)

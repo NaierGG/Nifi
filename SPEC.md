@@ -3,7 +3,7 @@
 ## 1. Document status
 
 - Phase: 0 — product specification and architecture
-- Status: approved product baseline; Guided UX Core and Nifi 1.2 productization are complete
+- Status: approved product baseline; Guided UX Core and Nifi 1.3 multi-provider update are complete
 - Product type: interactive, read-only stock screening terminal application
 - Primary platforms: Windows 10 and Windows 11, in both Command Prompt and PowerShell
 - Supported runtime: CPython 3.12.x, 64-bit
@@ -12,9 +12,10 @@
   `risk-warnings-v1`, responsive result/detail views, SQLite presets/history/cache, and atomic
   CSV/JSON exports, Phase 9 security/reliability controls, standard Python packaging, and an
   optional maintainable PyInstaller one-folder build, and a registry-backed Guided UX layer with
-  persisted non-secret preferences, account-aware Demo recovery, and canonical three-route FMP
-  universe discovery. Retention controls, production signing/updates, legal approval, and final
-  provider licensing policy remain later work.
+  persisted non-secret preferences, account-aware Demo recovery, canonical three-route FMP
+  universe discovery, and an account-aware Massive U.S. common-stock adapter. Retention controls,
+  production signing/updates, legal approval, and final provider licensing policy remain later
+  work.
 
 ## 2. Product objective
 
@@ -106,6 +107,9 @@ The exact canonical names and units are in `DATA_DICTIONARY.md`.
 - Capability discovery reports supported markets, universes, metrics, history depth, quote modes, freshness expectations, batching, and rate-limit information.
 - Strategy/filter validation occurs against provider capabilities before a run. Unsupported required data is an error; unsupported optional score inputs are handled by the declared missing-data policy and disclosed.
 - Provider-specific names and payload objects do not cross the adapter boundary.
+- The shipped live choices are Financial Modeling Prep and Massive (formerly Polygon.io). Each
+  credential is isolated by provider ID, and every strategy remains gated by observed account
+  capabilities rather than provider name or successful key validation alone.
 
 ### 5.4 Credentials
 
@@ -201,7 +205,9 @@ The exact canonical names and units are in `DATA_DICTIONARY.md`.
 
 These are intentionally deferred and do not block the architecture:
 
-1. Which additional provider adapters and specific production market/exchange universes will ship; selection affects licensing, field availability, quotas, and test fixtures.
+1. Which provider adapter follows FMP and Massive, and which additional production
+   market/exchange universes will ship; selection affects licensing, field availability, quotas,
+   and test fixtures.
 2. Final Terms of Use and privacy wording, consent version, and whether legal counsel requires periodic re-consent.
 3. Default cache/history/result retention durations and maximum disk usage within the policy bounds in the architecture.
 4. Production signing, installer/update delivery, and whether a future official release publishes

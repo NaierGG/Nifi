@@ -464,9 +464,12 @@ class GuidedFlow:
                 )
             else:
                 summary.append("This data source cannot supply the data needed for a screen.")
-            summary.append("Choose Demo to continue offline, or select another data source.")
+            summary.append(
+                "Recovery actions are shown first. Unavailable screens remain listed below."
+            )
+            recovery_options: list[GuidedMenuOption] = []
             if demo is not None:
-                options.append(
+                recovery_options.append(
                     GuidedMenuOption(
                         number=8,
                         label=f"Continue with {demo.display_name}",
@@ -475,19 +478,34 @@ class GuidedFlow:
                         ),
                     )
                 )
-        options.extend(
-            (
-                GuidedMenuOption(number=9, label="Choose another data source"),
-                GuidedMenuOption(
-                    number=0,
-                    label="Cancel setup",
-                    description=(
-                        "Restore the session from before /start. Stored credentials "
-                        "are not deleted."
+            recovery_options.extend(
+                (
+                    GuidedMenuOption(number=9, label="Choose another data source"),
+                    GuidedMenuOption(
+                        number=0,
+                        label="Cancel setup",
+                        description=(
+                            "Restore the session from before /start. Stored credentials "
+                            "are not deleted."
+                        ),
                     ),
-                ),
+                )
             )
-        )
+            options = [*recovery_options, *options]
+        else:
+            options.extend(
+                (
+                    GuidedMenuOption(number=9, label="Choose another data source"),
+                    GuidedMenuOption(
+                        number=0,
+                        label="Cancel setup",
+                        description=(
+                            "Restore the session from before /start. Stored credentials "
+                            "are not deleted."
+                        ),
+                    ),
+                )
+            )
         choice = self._choice(
             reader,
             GuidedMenuView(

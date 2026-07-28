@@ -13,6 +13,7 @@ from stock_screener.application.filters import FilterService
 from stock_screener.application.ports import MarketDataProvider
 from stock_screener.application.provider_registry import ProviderRegistry
 from stock_screener.application.providers import ProviderService, assess_filter_capabilities
+from stock_screener.domain.credentials import SecretValue
 from stock_screener.domain.errors import (
     CredentialMissingError,
     ProviderCapabilityError,
@@ -22,6 +23,8 @@ from stock_screener.domain.errors import (
 )
 from stock_screener.domain.observations import FreshnessStatus, MissingDataReason
 from stock_screener.domain.providers import (
+    CredentialValidation,
+    CredentialValidationState,
     ProviderFeature,
     ProviderFetchRequest,
     ProviderUniverseRequest,
@@ -170,7 +173,31 @@ def test_credential_test_invalidates_cached_account_capabilities() -> None:
     service.prepare_screening(state)
 
     assert validation.state.value == "valid"
+    assert service.credential_status(state).state.value == "valid"
     assert provider.discovery_calls == 2
+
+
+def test_unverified_retest_clears_a_previous_valid_status() -> None:
+    class UnverifiedProvider(KeyedTestProvider):
+        def validate_api_key(self, credential: SecretValue | None) -> CredentialValidation:
+            del credential
+            return CredentialValidation(
+                provider_id="keyed",
+                state=CredentialValidationState.UNVERIFIED,
+                message="Synthetic provider was temporarily unavailable.",
+            )
+
+    provider = KeyedTestProvider()
+    manager = credential_manager()
+    service = ProviderService(ProviderRegistry((provider,)), manager)
+    state = service.select(SessionState(), "keyed").state
+    service.set_credential(state, EXPECTED_TEST_KEY)
+    assert service.test_credential(state).state is CredentialValidationState.VALID
+    assert service.credential_status(state).state.value == "valid"
+
+    unverified_service = ProviderService(ProviderRegistry((UnverifiedProvider(),)), manager)
+    assert unverified_service.test_credential(state).state is CredentialValidationState.UNVERIFIED
+    assert unverified_service.credential_status(state).state.value == "stored-unverified"
 
 
 def test_provider_exception_translation_has_no_leaky_context() -> None:

@@ -3,6 +3,28 @@
 This file summarizes user-visible changes. Strategy, score, persistence, history, cache, and export
 versions are called out separately when they change.
 
+## 1.3.0 - 2026-07-28
+
+### Added
+
+- Added Massive (formerly Polygon.io) as a second account-aware live provider with secure Bearer
+  authentication, an active U.S. common-stock universe, bounded snapshot batches, documented
+  ratios and annual statements, and adjusted daily history.
+- Added `MASSIVE_MAPPING.md` and a synthetic offline contract suite covering account entitlements,
+  normalization, pagination, caching, partial failures, malformed data, and secret boundaries.
+
+### Fixed
+
+- Guided recovery actions now appear before a long disabled-strategy list when a live account has
+  no compatible screen, so Demo and data-source change are visible without scrolling.
+- A successful `/apikey test` is now reflected as `Credential state: valid` for the current
+  credential generation instead of immediately reverting to the misleading
+  `stored-unverified` display. An inconclusive retest clears stale assurance. Validation metadata
+  is process-local and contains no key material.
+
+Strategy, score, indicator, warning, Terms, consent, preference, preset, history, cache, and export
+schema versions remain unchanged.
+
 ## 1.2.0 — 2026-07-28
 
 ### Changed

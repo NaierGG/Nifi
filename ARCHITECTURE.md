@@ -109,6 +109,7 @@ src/stock_screener/
     http.py                   # HTTPS-only HTTPX transport foundation
     cache.py                  # normalized-record cache port default
     fmp/                      # FMP-owned DTOs, mapping, and adapter
+    massive/                  # Massive-owned DTOs, mapping, and adapter
   security/
     credentials.py            # keyring and ephemeral store adapters
     redaction.py              # recursive secret masking before sinks
@@ -244,9 +245,21 @@ MarketDataProvider
   close() -> null
 ```
 
-Calls are read-only and return canonical observations plus structured diagnostics. The demo implements the port without network or credentials. The FMP adapter owns its header authentication, DTOs, stable endpoint names, field aliases, pagination/batching, timestamp and fiscal interpretation, and error translation. No FMP name or DTO crosses into application services, filters, or the engine. `FMP_MAPPING.md` is the versioned mapping review record.
+Calls are read-only and return canonical observations plus structured diagnostics. The demo
+implements the port without network or credentials. Each live adapter owns its authentication,
+DTOs, endpoint names, field aliases, pagination/batching, timestamp and fiscal interpretation, and
+error translation. FMP uses the documented HTTPS `apikey` header; Massive uses the documented
+`Authorization: Bearer` header. No provider name, DTO, or field crosses into application services,
+filters, or the engine. `FMP_MAPPING.md` and `MASSIVE_MAPPING.md` are the mapping review records.
 
 At selection and during local filter edits, the provider service uses static implemented capabilities without network I/O. Explicit `/provider capabilities` and `/run` use the securely retrieved credential to discover current account access. Account discovery is cached for five minutes in process, keyed by provider ID plus an opaque credential generation; set/remove/test invalidates it, explicit capability inspection forces refresh, and no credential material enters the cache. `/run` freezes that report once and validates required strategy features and enabled-filter metrics before universe acquisition. History-derived technical fields are compatible when historical-price and technical-input features are available. Hard gaps raise `E_CAPABILITY_METRIC`; independent provider gaps remain partial diagnostics.
+
+Credential validation status is separate from the credential. After an explicit successful or
+rejected test, the manager retains only `valid|rejected` plus the opaque current credential
+generation in process memory so subsequent provider rendering does not regress to the misleading
+`stored-unverified` label. An inconclusive retest clears an older validation label.
+Replacement/removal advances the generation and clears this metadata. No validation state or
+credential fragment is persisted.
 
 For FMP, `security_universe` is an adapter capability rather than a single-endpoint assumption.
 Discovery probes the official `stock-list` route first and, when that route is not included in a
@@ -258,6 +271,17 @@ or triggering per-symbol enrichment. A successful route supplies a response-boun
 provider-defined universe through the same canonical port and logical cache identity. If no route
 can form canonical identities, preflight keeps the capability unavailable and blocks dependent
 strategies without fabricating records.
+
+For Massive, the adapter requests the documented active U.S. stock reference catalogue restricted
+to common stocks and maps the provider's MIC exchange value without invention. Provider pagination
+URLs are host/path validated and reduced to an internal cursor; the canonical port exposes only a
+short local page offset. Snapshot batches contain at most 250 requested symbols. A bounded,
+process-local ratios catalogue supplies documented 30-day average volume and fundamental ratios
+without per-universe-symbol N+1 requests. Annual statements and adjusted daily history are fetched
+only for candidates surviving cheaper stages, with bounded concurrency and date ranges.
+Credential validation and account capability discovery remain separate: a key can be valid while
+snapshot, fundamentals, or history is unavailable under the account. `MASSIVE_MAPPING.md` records
+the exact normalization and limitations.
 
 ## 7. Screening pipeline
 
@@ -347,7 +371,19 @@ Windows locks.
 
 ## 11. Rate limits and network resilience
 
-The injected `ProviderHttpClient` uses HTTPX. Base URLs must be clean HTTPS URLs; TLS verification and hostname validation are always enabled; connect/read/write/pool timeouts are explicit; redirects are not followed; decoded response bytes are incrementally bounded before materialization; only read-only `GET`/`HEAD` methods and relative paths are accepted. Ambient HTTP proxy environment variables are ignored (`trust_env=False`) until an explicit, validated enterprise-proxy/custom-CA policy exists; this also prevents undeclared SOCKS support from breaking ordinary startup. Phase 5 uses this client for FMP with a two-worker default concurrency limit, bounded quote batches, request-start pacing, and date-bounded history. Its request planner uses batch quote data without unconditional profile enrichment and requests per-symbol profiles only when the canonical fetch plan needs data unavailable from the quote/universe. Unit tests use `MockTransport`, so normal verification makes no live request.
+The injected `ProviderHttpClient` uses HTTPX. Base URLs must be clean HTTPS URLs; TLS verification
+and hostname validation are always enabled; connect/read/write/pool timeouts are explicit;
+redirects are not followed; decoded response bytes are incrementally bounded before
+materialization; only read-only `GET`/`HEAD` methods and relative paths are accepted. Ambient HTTP
+proxy environment variables are ignored (`trust_env=False`) until an explicit, validated
+enterprise-proxy/custom-CA policy exists; this also prevents undeclared SOCKS support from breaking
+ordinary startup. FMP uses a two-worker default concurrency limit, bounded quote batches,
+request-start pacing, and date-bounded history. Its request planner uses batch quote data without
+unconditional profile enrichment and requests per-symbol profiles only when the canonical fetch
+plan needs data unavailable from the quote/universe. Massive uses at most 250 symbols per snapshot
+batch, a bounded single-process ratios catalogue, and a two-worker limit for candidate-only
+statement/history enrichment. Unit tests use `MockTransport`, so normal verification makes no live
+request.
 
 - A bounded provider-instance pacing gate coordinates FMP request starts; no unbounded concurrent
   request source exists.

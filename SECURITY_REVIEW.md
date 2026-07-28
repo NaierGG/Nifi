@@ -13,6 +13,31 @@ This review did not use a live market-data key, upload repository content to a s
 exercise a trading path. Automated provider tests remained offline and used HTTPX mock transports.
 `pip-audit` made advisory/package-metadata lookups only.
 
+## Nifi 1.3.0 multi-provider delta review
+
+Review date: 2026-07-28. The added Massive adapter was checked against the same transport,
+credential, normalization, cache, and terminal boundaries as FMP.
+
+- Authentication uses only `Authorization: Bearer` on the fixed verified-HTTPS Massive host.
+  Credentials never enter URLs, cache identities, provider diagnostics, history, exports, fixtures,
+  or persisted validation status.
+- Reference pagination accepts only a bounded HTTPS `api.massive.com/v3/reference/tickers`
+  `next_url`, extracts its bounded cursor, and never follows an arbitrary provider URL.
+- Universe size, page count, snapshot batches, response bytes/items, history date range, retries,
+  and candidate concurrency are bounded. Optional endpoint failures produce canonical sanitized
+  partial diagnostics.
+- DTOs reject NaN/infinity, canonical mappings preserve missing values and timestamps, and
+  non-positive valuation multiples cannot silently pass low-positive valuation filters.
+- The process-local credential status contains only `valid|rejected` and an opaque generation.
+  Inconclusive retests clear prior assurance, while replacement/removal invalidates it.
+- Final delta verification: Bandit had no findings, detect-secrets returned no findings,
+  pip-audit found no known dependency vulnerabilities, `pip check` found no broken requirements,
+  and both 484-test suites passed with 90.42% branch-aware aggregate coverage.
+
+Residual risk: no live Massive account was used. Entitlements, quota behavior, licensed data
+rights, response-schema drift, and provider availability must be confirmed with the user's own
+account. A valid credential is not evidence that a required paid capability is available.
+
 ## Review method and scope
 
 The review combined manual boundary inspection, hostile-input tests, repository searches, Bandit

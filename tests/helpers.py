@@ -114,7 +114,7 @@ def application_context(
     )
     settings = ApplicationSettings(
         application_name="Nifi",
-        version="1.2.0",
+        version="1.3.0",
         demo_mode=demo_mode,
         data_directory=data_directory,
         cache_directory=cache_directory,

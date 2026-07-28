@@ -19,7 +19,8 @@ investment, legal, tax, or financial advice.
 - Local SMA20/50/200, Wilder RSI14 and ATR14, ATR percentage, high breakouts, and relative volume.
 - Paginated results, sectioned detail views, presets, immutable history snapshots, and atomic CSV/
   JSON exports.
-- An offline deterministic demo and an account-aware Financial Modeling Prep (FMP) adapter.
+- An offline deterministic demo plus account-aware Financial Modeling Prep (FMP) and Massive
+  (formerly Polygon.io) adapters.
 - Keyring-first credential storage, bounded HTTPS reads/retries, terminal-text sanitization, and
   redacted rotating local diagnostics.
 
@@ -109,7 +110,7 @@ the terminal width.
 
 ```text
 +----------------------------- Nifi ------------------------------+
-| Nifi 1.2.0                                                      |
+| Nifi 1.3.0                                                      |
 | Read-only informational software. Market data only; no trading. |
 +-----------------------------------------------------------------+
 
@@ -177,19 +178,30 @@ excluded from allow-listed rotating diagnostics. Central redaction runs before t
 export, and log sinks. Python and the operating system cannot guarantee protection against an
 administrator, same-user malware, a debugger, clipboard monitoring, or a compromised keyring.
 
-FMP endpoint availability, history depth, batching, quotas, and rate limits depend on the user's
-provider account and may change. `/provider capabilities` reports observed account access; `/usage`
-labels unavailable information instead of guessing. Unsupported fields remain missing and
-incompatible filters are identified before an expensive scan.
+The production registry currently offers Financial Modeling Prep (`fmp`) and Massive, formerly
+Polygon.io (`massive`), in addition to the offline Demo. Their endpoint availability, history
+depth, snapshot recency, quotas, and rate limits depend on the user's provider account and may
+change. `/provider capabilities` reports observed account access; `/usage` labels unavailable
+information instead of guessing. Unsupported fields remain missing and incompatible filters are
+identified before an expensive scan. Massive keys use the provider's documented Bearer header;
+FMP keys use its documented HTTPS header. Neither key is placed in a URL.
+
+Run `/apikey set` to choose FMP or Massive from a numbered menu, then enter that provider's key in
+the separate hidden prompt. Keys are provider-specific and are not interchangeable. You can also
+choose either live provider in `/start`; a missing key is requested and validated before strategy
+selection. Demo remains the recommended first check when a live account does not include the
+required stock-universe or fundamental endpoints.
 
 In `/start`, live providers follow a strict order: choose the provider, enter a missing key through
 the hidden prompt, validate it, discover account capabilities, and only then choose a screening
 goal. A rejected key cannot reach the strategy or scan step; the user can retry, use Demo, or
 cancel. Strategies unsupported by the selected provider/account are visibly disabled with a
-reason. If a valid key has no usable stock universe or compatible screen, option `8` continues
-with the registered offline Demo instead of leaving the user at a dead end. Cancelling `/start`
-restores the prior provider/strategy session, while a key already written by the explicit secure
-storage step remains available and is not silently deleted. Demo remains offline and needs no key.
+reason. If a valid key has no usable stock universe or compatible screen, recovery actions are
+placed before the unavailable strategy list: option `8` continues with the registered offline
+Demo and option `9` returns to data-source selection, where another registered live provider can
+be chosen. Cancelling `/start` restores the prior provider/strategy session, while a key already
+written by the explicit secure storage step remains available and is not silently deleted. Demo
+remains offline and needs no key.
 
 ## Slash-command reference
 
@@ -218,7 +230,7 @@ secret prompt. If the enhanced reader cannot initialize, Nifi falls back to the 
 | `/home` | Show the non-sensitive current-session dashboard and next actions. |
 | `/terms` | Display the current packaged Terms of Use. |
 | `/status` | Show non-sensitive application, provider, strategy, and consent status. |
-| `/provider [list\|select <name>\|capabilities\|probe <symbol>]` | Inspect/select providers or run the explicit one-symbol FMP mapping probe. |
+| `/provider [list\|select <name>\|capabilities\|probe <symbol>]` | Inspect/select providers or run an explicit one-symbol adapter mapping probe. |
 | `/apikey <set\|remove\|test>` | Choose a key provider, then securely manage its credential without accepting it as an argument. |
 | `/usage` | Show known provider usage/rate-limit information. |
 | `/scan [list [--available]\|<strategy> [--defaults]]` | Inspect or load a versioned strategy. |
@@ -401,8 +413,8 @@ python -m pip check
 ```
 
 Tests use deterministic clocks, in-memory stores, temporary SQLite databases, HTTPX mock
-transports, and minimized synthetic FMP fixtures. Normal verification does not require a real key
-or live provider request.
+transports, minimized synthetic FMP fixtures, and synthetic Massive response shapes. Normal
+verification does not require a real key or live provider request.
 
 ## Adding a provider
 
@@ -435,6 +447,12 @@ history. New adapters remain read-only and cannot introduce trading or brokerage
   identity, Guided mode offers Demo rather than fabricating data.
 - No live FMP account is exercised by the automated release suite; provider schemas and
   entitlements can change.
+- Massive snapshot, fundamental, and history entitlements also depend on the account. Its shipped
+  universe is deliberately limited to active U.S. common stocks and Nifi's 10,000-security safety
+  cap. `roic`, `forward_pe`, `interest_coverage`, and 52-week-distance fields are not fabricated
+  when unavailable, so the Quality strategy can remain disabled for this adapter.
+- No live Massive account is exercised by the automated suite. Users must verify account quotas,
+  data recency, licensing, caching, and local export rights in the provider dashboard and terms.
 - Strategy thresholds, scores, and warnings are transparent deterministic research heuristics,
   not empirically validated performance forecasts, investment recommendations, suitability
   assessments, price targets, or guarantees.
@@ -457,7 +475,7 @@ made outside the application. The software never executes, routes, simulates, or
 
 - `SPEC.md` and `ARCHITECTURE.md`: product and component boundaries;
 - `COMMAND_SPEC.md` and `DATA_DICTIONARY.md`: command and schema contracts;
-- `FMP_MAPPING.md`: reviewed FMP endpoints and normalization;
+- `FMP_MAPPING.md` and `MASSIVE_MAPPING.md`: reviewed live-provider endpoints and normalization;
 - `STRATEGY_DEFINITIONS.md` and `ANALYTICS_MODEL.md`: exact strategy/indicator/scoring/warning rules;
 - `SECURITY_MODEL.md`, `SECURITY_REVIEW.md`, and `SECURITY.md`: threat model, review evidence, and
   vulnerability reporting;

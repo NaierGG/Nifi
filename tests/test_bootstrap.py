@@ -14,6 +14,7 @@ from stock_screener.application.observability import LogLevel
 from stock_screener.bootstrap import _log_level_from_environment, create_application_context
 from stock_screener.providers.demo import DemoProvider
 from stock_screener.providers.fmp import FmpProvider
+from stock_screener.providers.massive import MassiveProvider
 from stock_screener.storage.configuration import FileConsentStore, MemoryConsentStore
 from stock_screener.utilities.clock import SystemClock
 
@@ -33,6 +34,12 @@ def test_production_context_uses_platformdirs_configuration(
     assert context.consent_store.path == expected / "config.json"
     assert isinstance(context.provider_registry.get("demo"), DemoProvider)
     assert isinstance(context.provider_registry.get("fmp"), FmpProvider)
+    assert isinstance(context.provider_registry.get("massive"), MassiveProvider)
+    assert tuple(
+        item.descriptor().provider_id
+        for item in context.provider_registry.all()
+        if item.descriptor().requires_api_key
+    ) == ("fmp", "massive")
 
 
 def test_demo_context_uses_non_persistent_store(
@@ -43,7 +50,7 @@ def test_demo_context_uses_non_persistent_store(
     context = create_application_context(console=console, demo_mode=True)
 
     assert context.settings.application_name == "Nifi"
-    assert context.settings.version == "1.2.0"
+    assert context.settings.version == "1.3.0"
     assert context.terms.version == "2026-07-28"
     assert context.terms.body.startswith("NIFI TERMS OF USE")
     assert isinstance(context.consent_store, MemoryConsentStore)
@@ -52,6 +59,37 @@ def test_demo_context_uses_non_persistent_store(
     assert tuple(item.descriptor().provider_id for item in context.provider_registry.all()) == (
         "demo",
     )
+
+
+def test_production_api_key_menu_lists_each_registered_live_provider(
+    console_capture: tuple[Console, StringIO],
+    tmp_path: Path,
+) -> None:
+    console, stream = console_capture
+    context = create_application_context(
+        console=console,
+        demo_mode=False,
+        configuration_directory=tmp_path / "config",
+        data_directory=tmp_path / "data",
+        cache_directory=tmp_path / "cache",
+        log_directory=tmp_path / "logs",
+    )
+    providers = tuple(
+        item.descriptor()
+        for item in context.provider_registry.all()
+        if item.descriptor().requires_api_key
+    )
+
+    try:
+        context.terminal.show_api_key_provider_choices(providers, active_provider_id=None)
+    finally:
+        context.provider_registry.close()
+        context.event_logger.close()
+
+    output = stream.getvalue()
+    assert "Financial Modeling Prep" in output
+    assert "Massive (formerly Polygon.io)" in output
+    assert "Cancel" in output
 
 
 def test_system_clock_is_timezone_aware_utc() -> None:

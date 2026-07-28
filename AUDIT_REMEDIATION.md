@@ -17,7 +17,7 @@ the `1.1.0` package version. Automated provider tests use synthetic fixtures and
 | Quote-only identity regression | Record merging preserves richer universe identity when a quote cannot supply classification fields. |
 | 80-column result overload | Standard-width run output uses compact result cards without numeric ellipsis. |
 | Score overclaiming | Run/results/detail output and strategy documentation label current scores as experimental deterministic research heuristics. |
-| Stale current documentation | Security/contribution/release documents identify current `1.1.0` state or explicitly label historical Phase 10 evidence; `CHANGELOG.md` was added. |
+| Stale current documentation | Security/contribution/release documents identify current `1.3.0` state or explicitly label historical Phase 10 evidence; `CHANGELOG.md` is maintained. |
 
 ## Deliberately deferred decisions
 

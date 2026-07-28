@@ -529,8 +529,10 @@ def test_valid_live_key_without_a_universe_can_continue_with_demo(
 
     output = stream.getvalue()
     assert "The API key is valid and remains securely stored" in output
+    assert "Credential state: valid" in output
     assert "Continue with Deterministic Demo" in output
     assert "Missing stock universe" in output
+    assert output.index("Continue with Deterministic Demo") < output.index("[1] Rapid Movers")
     assert "Selected provider: demo" in output
     assert "Screen complete" in output
     assert EXPECTED_TEST_KEY not in output

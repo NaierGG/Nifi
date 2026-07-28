@@ -9,7 +9,7 @@ state-aware prompts, centralized metric-aware display formatting, contextual nex
 confirmation, bounded in-memory command history, and registry-derived `prompt_toolkit`
 autocomplete. Before making changes, read
 `PROJECT_STATE.md`, `SPEC.md`, `ARCHITECTURE.md`, `COMMAND_SPEC.md`, `DATA_DICTIONARY.md`,
-`FMP_MAPPING.md`, `STRATEGY_DEFINITIONS.md`, `ANALYTICS_MODEL.md`, `SECURITY_MODEL.md`,
+`FMP_MAPPING.md`, `MASSIVE_MAPPING.md`, `STRATEGY_DEFINITIONS.md`, `ANALYTICS_MODEL.md`, `SECURITY_MODEL.md`,
 `TEST_STRATEGY.md`, `SECURITY_REVIEW.md`, and `RELEASE_CHECKLIST.md`.
 
 Do not begin a new phase without explicit user authorization. Preserve the rule that the product never executes, routes, simulates, or recommends trades.
@@ -104,6 +104,15 @@ without changing the consent schema. Preserve Guided all-strategies-disabled rec
 that a validated credential can still lack data entitlements, keep unsupported strategies visible,
 offer the registered Demo provider without hard-coding its ID, and distinguish session rollback
 from independently stored secure credentials.
+
+The 1.3 multi-provider update explicitly composes Massive (formerly Polygon.io) beside Demo and
+FMP. Preserve provider-specific key isolation, documented Bearer-header authentication, host/path
+validation for Massive pagination URLs, the bounded active U.S. common-stock universe, snapshot
+batches of at most 250 symbols, process-local bounded ratios-catalog reuse, candidate-only bounded
+statement/history enrichment, and exact mappings in `MASSIVE_MAPPING.md`. A successful credential
+check never implies snapshot/fundamental/history entitlement; account discovery must continue to
+gate strategies. In Guided all-strategies-disabled recovery, Demo and data-source-change actions
+remain above the disabled strategy list so they are visible without scrolling.
 
 ## Architectural guardrails
 

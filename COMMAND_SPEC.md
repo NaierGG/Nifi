@@ -387,7 +387,19 @@ Syntax:
 /provider probe <symbol>
 ```
 
-Input: no argument to show the active provider; `list`; exactly one registered provider name after `select`; `capabilities`; or one validated ticker after `probe`. Output: active provider and safe credential state; registry; selection plus immediate local filter preflight; an explicit account capability report with limitations/filter gaps; or one sanitized normalized mapping summary with `complete|partial|failed` status and diagnostics. Selection remains session-local and never deletes incompatible filters. The demo capability report is offline. A key-required provider uses its securely retrieved key for `capabilities` when present; without one, capability output explicitly reports `credential_required`. `probe` requires a stored/session key. Neither command accepts a key argument. `probe` is the optional manual integration command and does not run a screen, rank a security, or store history. Errors: `E_PROVIDER_UNKNOWN`, `E_PROVIDER_NOT_SELECTED`, `E_CREDENTIAL_MISSING` for `probe`, `E_PROVIDER_AUTH`, `E_PROVIDER_RATE_LIMIT`, `E_PROVIDER_MALFORMED`, `E_PROVIDER_REQUEST`, or `E_COMMAND_PARSE`.
+Input: no argument to show the active provider; `list`; exactly one registered provider name after
+`select`; `capabilities`; or one validated ticker after `probe`. The production registry ships
+`demo`, `fmp`, and `massive` (Massive, formerly Polygon.io). Output: active provider and safe
+credential state; registry; selection plus immediate local filter preflight; an explicit account
+capability report with limitations/filter gaps; or one sanitized normalized mapping summary with
+`complete|partial|failed` status and diagnostics. Selection remains session-local and never
+deletes incompatible filters. The demo capability report is offline. A key-required provider uses
+its securely retrieved provider-specific key for `capabilities` when present; without one,
+capability output explicitly reports `credential_required`. `probe` requires a stored/session key.
+Neither command accepts a key argument. `probe` is the optional manual integration command and
+does not run a screen, rank a security, or store history. Errors: `E_PROVIDER_UNKNOWN`,
+`E_PROVIDER_NOT_SELECTED`, `E_CREDENTIAL_MISSING` for `probe`, `E_PROVIDER_AUTH`,
+`E_PROVIDER_RATE_LIMIT`, `E_PROVIDER_MALFORMED`, `E_PROVIDER_REQUEST`, or `E_COMMAND_PARSE`.
 
 ### `/apikey`
 
@@ -401,6 +413,7 @@ Syntax:
 
 Input: no provider/key arguments. `set` displays a numbered list built from registered providers
 whose descriptors require API keys; `0` or Ctrl+C cancels without changing provider/session state.
+The current production choices are FMP and Massive; Demo is omitted because it needs no key.
 After selection, `set` invokes the distinct non-echoing input method and sets or replaces that
 provider's key. The selected provider becomes active only after storage succeeds. Inline/trailing
 arguments are rejected before the menu or secret input. If no registered provider accepts a key,

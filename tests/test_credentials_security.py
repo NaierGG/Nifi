@@ -9,7 +9,7 @@ import pytest
 
 from stock_screener.application.credentials import CredentialManager
 from stock_screener.application.ports import CredentialStore
-from stock_screener.domain.credentials import CredentialStorageMode, SecretValue
+from stock_screener.domain.credentials import CredentialState, CredentialStorageMode, SecretValue
 from stock_screener.domain.errors import CredentialStoreError
 from stock_screener.security.credentials import (
     EphemeralCredentialStore,
@@ -156,8 +156,25 @@ def test_manager_falls_back_to_ephemeral_and_labels_replacement() -> None:
     assert lookup.credential is not None
     assert lookup.credential.reveal() == "replacement-key"
     assert manager.status("keyed").state.value == "stored-unverified"
+    manager.mark_validation("keyed", CredentialState.VALID)
+    assert manager.status("keyed").state is CredentialState.VALID
+    manager.set("keyed", SecretValue("another-replacement"))
+    assert manager.status("keyed").state is CredentialState.STORED_UNVERIFIED
+    manager.mark_validation("keyed", CredentialState.REJECTED)
+    assert manager.status("keyed").state is CredentialState.REJECTED
+    manager.clear_validation("keyed")
+    assert manager.status("keyed").state is CredentialState.STORED_UNVERIFIED
     assert manager.remove("keyed").state.value == "missing"
     assert manager.get("keyed").credential is None
+
+
+def test_manager_rejects_non_validation_metadata_and_ignores_missing_key() -> None:
+    manager = CredentialManager(EphemeralCredentialStore(), EphemeralCredentialStore())
+
+    manager.mark_validation("missing", CredentialState.VALID)
+    assert manager.status("missing").state is CredentialState.MISSING
+    with pytest.raises(ValueError, match="valid or rejected"):
+        manager.mark_validation("missing", CredentialState.STORED_UNVERIFIED)
 
 
 def test_manager_prefers_keyring_and_clears_ephemeral_override() -> None:

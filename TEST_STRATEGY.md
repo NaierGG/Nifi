@@ -208,6 +208,14 @@ Tests must not assume POSIX signals, permissions, separators, home paths, atomic
   both routes while allowing `actively-trading-list`. They verify canonical route selection and
   runtime reuse, plus empty/symbol-only active-list rejection so no exchange is fabricated.
 - A manual FMP integration smoke is opt-in only: select `fmp`, enter the key through `/apikey set`, then run `/provider probe <symbol>`. It is excluded from the automated suite and must never record a credential or licensed response.
+- Massive contract tests use only synthetic documented response shapes. They verify Bearer-header
+  authentication with no query-string key, account/subscription capability separation, safe
+  reference pagination, the active U.S. common-stock universe, snapshot batching, ratios-catalog
+  reuse, exact percentage/ratio/currency mapping, negative-P/E missingness, annual
+  statement/growth mapping, adjusted daily history, normalized cache reuse, partial diagnostics,
+  malformed/non-finite rejection, and hostile next-URL rejection. A manual Massive smoke is
+  opt-in: select `massive`, use hidden `/apikey set`, inspect `/provider capabilities`, then probe
+  one ticker. Automated tests never contact the provider.
 - Temporary paths are isolated and cleaned; failed tests preserve a sanitized artifact path when useful.
 
 ## 8. Manual validation before release
@@ -243,8 +251,9 @@ Release-blocking coverage includes:
   matches, persistent Guided Home, result browsing, secure credential input/fallback, validation
   before strategy selection, rejected-key recovery, account capability restrictions, provider
   failure, Ctrl+C, and secret non-disclosure. A valid-key/no-universe regression proves the
-  numbered Demo recovery, and a cancellation regression distinguishes session rollback from the
-  independently stored credential;
+  numbered Demo recovery is rendered before the long unavailable-strategy list, and a
+  cancellation regression distinguishes session rollback from the independently stored
+  credential;
 - full-word exit confirmation, decline, retry, bypass, disabled confirmation, and Ctrl+C;
 - centralized display formatting for currency, percentage, multiples, relative volume,
   K/M/B/T boundaries, negatives, missing/stale/non-finite values, full mode, and canonical-value

@@ -26,6 +26,7 @@ from stock_screener.domain.terms import TermsDocument
 from stock_screener.filters.registry import create_metric_registry
 from stock_screener.providers.demo import DemoProvider
 from stock_screener.providers.fmp import FmpProvider
+from stock_screener.providers.massive import MassiveProvider
 from stock_screener.rendering.terminal import RichTerminalRenderer
 from stock_screener.security.credentials import (
     EphemeralCredentialStore,
@@ -131,6 +132,11 @@ def create_application_context(
             else (
                 DemoProvider(),
                 FmpProvider(
+                    clock=clock,
+                    cache=provider_cache,
+                    resource_cache=provider_cache,
+                ),
+                MassiveProvider(
                     clock=clock,
                     cache=provider_cache,
                     resource_cache=provider_cache,

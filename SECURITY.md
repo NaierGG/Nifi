@@ -2,7 +2,7 @@
 
 ## Supported state
 
-The project has a verified Windows-friendly MVP (`1.2.0`) with Guided/Advanced interaction and a
+The project has a verified Windows-friendly MVP (`1.3.0`) with Guided/Advanced interaction and a
 context-aware command palette, but has not released a signed, supported production artifact.
 Implementation remains read-only: provider acquisition, local screening/analytics, result/detail
 views, secret-free presets/history, hardened atomic local exports, normalized provider caching,
@@ -27,7 +27,8 @@ Never use a real provider credential in a reproduction. Use a clearly synthetic 
 - Provider traffic requires HTTPS certificate and hostname verification.
 - Provider traffic ignores ambient proxy environment variables until an explicit enterprise
   proxy/custom-CA policy is reviewed; there is no TLS-disable fallback.
-- The FMP adapter sends its key only in an HTTPS header, bounds requests/responses/concurrency, and never persists raw provider payloads.
+- FMP and Massive send provider-specific keys only in documented HTTPS headers, bound
+  requests/responses/concurrency, and never persist raw provider payloads.
 - Raw authorization headers, provider payloads, signed URLs, and secret input must never be logged.
 - Presets/history/exports use explicit allow-listed schemas, and cache storage accepts only
   validated canonical models. Corrupt cache data is preserved and safely rebuilt.

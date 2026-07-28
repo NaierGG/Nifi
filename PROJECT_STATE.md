@@ -2,6 +2,88 @@
 
 ## Current phase
 
+**Nifi 1.3.0 multi-provider reliability update: Complete**
+
+Authorized on 2026-07-28. This scoped post-MVP update adds a second account-aware live provider
+and fixes the Guided recovery action placement reported from a real Windows terminal. Strategy,
+score, indicator, warning, Terms, consent, preferences, preset, history, cache, and export schema
+versions remain unchanged.
+
+Completion date: 2026-07-28
+
+- Added Massive (formerly Polygon.io) as provider ID `massive`, explicitly composed beside Demo
+  and FMP. `/start`, `/provider list|select`, `/apikey set|remove|test`, `/provider capabilities`,
+  `/provider probe`, `/usage`, autocomplete, and screening reuse the existing registry and ports.
+- Added provider-owned DTOs, canonical mapping, documented Bearer-header authentication, active
+  U.S. common-stock reference pagination, bounded snapshot batches, process-local bounded
+  ratios-catalog reuse, annual statements, and date-bounded adjusted daily history. Account
+  discovery independently probes each capability; a valid key does not imply a compatible plan.
+- Preserved missing-as-null behavior, exact ratios/percentages, negative-P/E exclusion, source
+  timestamps and fiscal periods, provider-specific error translation, normalized-only persistent
+  caches, bounded concurrency/retries/responses, and no query-string credential.
+- Moved `Continue with Demo`, `Choose another data source`, and cancel recovery actions above the
+  disabled strategy list when a live key is valid but its account has no compatible screen.
+- Kept the latest explicit valid/rejected credential status for the current process and credential
+  generation, while clearing stale assurance after an inconclusive retest. No validation metadata
+  or credential fragment is persisted.
+- Added `MASSIVE_MAPPING.md`, 14 focused synthetic adapter/mapping test functions, bootstrap registration,
+  and a Guided ordering regression. No real credential, provider request, or licensed payload is
+  used by automated verification.
+
+### Verification
+
+- Ruff formatting/check and lint passed; mypy reported no issues in 135 source/test files.
+- The complete branch-aware suite and the ResourceWarning-as-error suite each passed:
+  **484 tests**, **90.42% aggregate branch-aware coverage**.
+- Bandit produced no findings. detect-secrets returned an empty `results` object.
+- pip-audit found no known third-party dependency vulnerabilities and correctly skipped the
+  unpublished local `stock-screener-cli 1.3.0`; `pip check` found no broken requirements.
+- Editable installation completed after closing one old `nifi.exe` process that held the entry
+  point open. `nifi`, `stockscreener`, and `python -m stock_screener` each reported `Nifi 1.3.0`.
+- The deterministic offline `nifi --demo` completed Terms, Guided Home, Demo selection, Rapid
+  Movers, conditions, scan, results, detail, Home, and exit with status 0.
+- A production-composition regression verifies that the API-key menu lists FMP and Massive.
+  Massive adapter verification uses only synthetic HTTPX fixtures; no live API key or network
+  provider call was made.
+
+Exact successful commands:
+
+```powershell
+.venv\Scripts\python.exe -m ruff format .
+.venv\Scripts\python.exe -m ruff format --check .
+.venv\Scripts\python.exe -m ruff check .
+.venv\Scripts\python.exe -m mypy src tests
+.venv\Scripts\python.exe -m pytest -q
+.venv\Scripts\python.exe -W error::ResourceWarning -m pytest -q
+.venv\Scripts\python.exe -m bandit -q -r src -f txt
+.venv\Scripts\python.exe -m detect_secrets scan --all-files --exclude-files '(^|[\\/])(\.venv|\.git|\.mypy_cache|\.pytest_cache|\.ruff_cache|build|dist)([\\/]|$)' .
+$auditCache = Join-Path ([IO.Path]::GetTempPath()) 'nifi-pip-audit-cache'
+$env:PYTHONUTF8='1'; .venv\Scripts\python.exe -m pip_audit --local --cache-dir $auditCache --progress-spinner off
+.venv\Scripts\python.exe -m pip check
+$env:PYTHONUTF8='1'; .venv\Scripts\python.exe -m pip install --no-build-isolation --no-deps -e .
+.venv\Scripts\Nifi.exe --version
+.venv\Scripts\stockscreener.exe --version
+.venv\Scripts\python.exe -m stock_screener --version
+$env:NO_COLOR='1'; $env:PYTHONUTF8='1'; .venv\Scripts\Nifi.exe --demo
+git diff --check
+```
+
+### Known limitations
+
+- No live Massive or FMP account was exercised. Actual endpoint access, quotas, recency,
+  licensing, latency, and schema drift remain provider/account dependent.
+- Massive's ratios and financial statements currently require an eligible plan or the documented
+  Financials & Ratios expansion. A valid key alone cannot enable a strategy whose required
+  capability is absent.
+- The Massive universe is intentionally limited to at most 10,000 active U.S. common stocks.
+  Usage/quota figures are not guessed; `/usage` directs users to provider-side account data.
+- FMP and Massive keys are independent. Nifi securely stores them under separate provider IDs and
+  does not transfer or reuse a key between providers.
+- The optional standalone bundle was not rebuilt for this scoped source update. Standard editable
+  Python installation is verified; the prior unsigned-bundle residual risks remain.
+
+## Nifi 1.2.0 productization and live-provider recovery (historical)
+
 **Nifi 1.2.0 productization and live-provider recovery: Complete**
 
 Completion date: 2026-07-28

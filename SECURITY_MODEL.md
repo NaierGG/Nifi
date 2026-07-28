@@ -76,7 +76,15 @@ Raw provider data is untrusted. Symbols, company names, classifications, error t
 
 - The application retrieves the key immediately before adapter authentication/request construction and does not add it to shared context.
 - Auth headers and signed URLs are created inside the provider/transport boundary.
-- `set` replaces the stored credential atomically where the backend supports it and reports `stored-unverified`; explicit `/apikey test` reports `valid|rejected` without automatically deleting or retrying the credential. The FMP adapter validates against a bounded profile request and exposes only canonical validation state.
+- `set` replaces the stored credential atomically where the backend supports it and reports
+  `stored-unverified`; explicit `/apikey test` reports `valid|rejected` without automatically
+  deleting or retrying the credential. FMP validates against a bounded profile request; Massive
+  validates against a one-row active-reference request. Both expose only canonical validation
+  state, and credentials are isolated by provider ID.
+- The latest explicit `valid|rejected` state is process-local metadata tied to an opaque credential
+  generation. It contains no secret fragment, is not persisted, and is invalidated by key
+  replacement or removal. An inconclusive retest clears an older result back to
+  `stored-unverified`; a later process also correctly begins at `stored-unverified`.
 - `remove` accepts no key/provider argument, removes only the visibly selected provider credential,
   invalidates credential validation metadata, and does not delete user research data.
 - Provider-side revocation remains the user's responsibility and is documented.
@@ -88,7 +96,10 @@ Raw provider data is untrusted. Symbols, company names, classifications, error t
 - Timeouts are mandatory. Retries follow the bounded idempotent policy in `ARCHITECTURE.md`.
 - Authentication failures are not retried automatically and never echo upstream bodies that may reflect credentials.
 - Provider base URLs are adapter constants/validated configuration, not arbitrary slash-command URLs.
-- The FMP key is sent in the HTTPS `apikey` header, never a URL query string. `/provider probe` retrieves it through the credential port and never accepts secret command arguments.
+- The FMP key is sent in the HTTPS `apikey` header. The Massive key is sent in the documented
+  HTTPS `Authorization: Bearer` header. Neither is put in a URL query string. `/provider probe`
+  retrieves the active provider's key through the credential port and never accepts secret
+  command arguments.
 - HTTP response bytes, symbol counts, batch sizes, concurrency, retries, and history date ranges are bounded. Account 403/429/5xx bodies are never rendered or logged.
 - Ambient `HTTP_PROXY`, `HTTPS_PROXY`, and `ALL_PROXY` settings are deliberately ignored by the
   provider client. Enterprise proxy support, authenticated proxies, custom enterprise certificate

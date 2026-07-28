@@ -210,7 +210,13 @@ result_snapshot: ScreeningResult
 
 The SQLite primary key is `(provider_id, category, cache_key, adapter_schema_version)`. Rows contain only a validated canonical model payload plus UTC `stored_at` and `expires_at`; raw HTTP bodies, provider DTOs, URLs, headers, keys, and account metadata are forbidden. Resource keys are namespaced (`record:`, `universe:`, `statements:`, `history:`) and never include credentials.
 
-Default TTLs are: `security_universe` 24 hours, `company_profile` 7 days, `financial_statements` 24 hours, `ratios` 24 hours, `historical_prices` 24 hours, and `current_quote` 5 minutes. Expired rows remain visible to status until cleared or replaced but are never returned as a hit. FMP currently persists normalized universe, record-plan results, statement snapshots, and bounded historical series; unsupported category/resource combinations correctly report zero entries.
+Default TTLs are: `security_universe` 24 hours, `company_profile` 7 days,
+`financial_statements` 24 hours, `ratios` 24 hours, `historical_prices` 24 hours, and
+`current_quote` 5 minutes. Expired rows remain visible to status until cleared or replaced but are
+never returned as a hit. FMP and Massive persist only normalized universe, record-plan results,
+statement snapshots, and bounded historical series; unsupported category/resource combinations
+correctly report zero entries. Provider-specific raw catalogues remain process-local and never
+enter the normalized cache schema.
 
 ## 10. Preferences and consent schemas
 
