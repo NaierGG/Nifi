@@ -25,6 +25,7 @@ from stock_screener.cli.guided_filters import (
 from stock_screener.cli.readers import CommandReader
 from stock_screener.domain.credentials import CredentialState
 from stock_screener.domain.providers import (
+    CredentialValidation,
     CredentialValidationState,
     ProviderCapabilities,
 )
@@ -258,6 +259,17 @@ class GuidedFlow:
         state: SessionState,
         reader: CommandReader,
     ) -> tuple[SessionState, ProviderCapabilities] | None:
+        while True:
+            try:
+                return self._choose_provider_once(state, reader)
+            except _BackToProvider:
+                continue
+
+    def _choose_provider_once(
+        self,
+        state: SessionState,
+        reader: CommandReader,
+    ) -> tuple[SessionState, ProviderCapabilities] | None:
         descriptors = self.providers.providers()
         options: list[GuidedMenuOption] = []
         by_number: dict[int, str] = {}
@@ -385,17 +397,10 @@ class GuidedFlow:
             return None
         if choice == 2 and demo is not None:
             return self.providers.select(original, demo.provider_id).state
-        try:
-            secret = reader.read_secret("API key (input hidden): ")
-        except (EOFError, KeyboardInterrupt):
-            raise _GuidedCancelled from None
-        status = self.providers.set_credential(selected, secret)
-        self.terminal.show_credential_status(status, action="stored")
-        validation = self.providers.test_credential(selected)
-        self.terminal.show_credential_validation(validation)
+        validation = self._read_store_and_validate(selected, reader)
         if validation.state is CredentialValidationState.VALID:
             return selected
-        return self._credential_retry(original, selected, reader)
+        return self._credential_retry(original, selected, reader, validation)
 
     def _validate_existing_credential(
         self,
@@ -407,39 +412,88 @@ class GuidedFlow:
         self.terminal.show_credential_validation(validation)
         if validation.state is CredentialValidationState.VALID:
             return selected
-        return self._credential_retry(original, selected, reader)
+        return self._credential_retry(original, selected, reader, validation)
+
+    def _read_store_and_validate(
+        self,
+        selected: SessionState,
+        reader: CommandReader,
+    ) -> CredentialValidation:
+        try:
+            secret = reader.read_secret("API key (input hidden): ")
+        except (EOFError, KeyboardInterrupt):
+            raise _GuidedCancelled from None
+        status = self.providers.set_credential(selected, secret)
+        self.terminal.show_credential_status(status, action="stored")
+        validation = self.providers.test_credential(selected)
+        self.terminal.show_credential_validation(validation)
+        return validation
 
     def _credential_retry(
         self,
         original: SessionState,
         selected: SessionState,
         reader: CommandReader,
+        validation: CredentialValidation,
     ) -> SessionState | None:
         demo = next(
             (descriptor for descriptor in self.providers.providers() if descriptor.is_demo),
             None,
         )
-        options = [
-            GuidedMenuOption(number=1, label="Enter a different API key securely"),
-        ]
-        if demo is not None:
-            options.append(GuidedMenuOption(number=2, label=f"Use {demo.display_name} instead"))
-        options.append(GuidedMenuOption(number=0, label="Cancel setup"))
-        choice = self._choice(
-            reader,
-            GuidedMenuView(
-                title="The API key could not be validated",
-                step="Step 1 of 3 - Data source",
-                summary=("No strategy or scan has been started.",),
-                options=tuple(options),
-                prompt="Select an option: ",
-            ),
-        )
-        if choice == 0:
-            return None
-        if choice == 2 and demo is not None:
-            return self.providers.select(original, demo.provider_id).state
-        return self._credential_required(original, selected, reader)
+        descriptor = self.providers.active_provider(selected).descriptor()
+        while True:
+            explanation: tuple[str, ...]
+            if validation.state is CredentialValidationState.REJECTED:
+                title = "The provider rejected this API key"
+                explanation = (
+                    f"Confirm that the key belongs to {descriptor.display_name} and is active "
+                    "in that provider's dashboard.",
+                    "Nifi removed accidental surrounding whitespace before validation.",
+                )
+            else:
+                title = "The API key could not be verified"
+                explanation = (
+                    "The provider or network was temporarily unavailable; the stored key has "
+                    "not been proven invalid.",
+                )
+            options = [
+                GuidedMenuOption(number=1, label="Enter a different API key securely"),
+                GuidedMenuOption(number=2, label="Retry validation with the stored key"),
+            ]
+            if demo is not None:
+                options.append(GuidedMenuOption(number=3, label=f"Use {demo.display_name} instead"))
+            options.extend(
+                (
+                    GuidedMenuOption(number=9, label="Choose a different data source"),
+                    GuidedMenuOption(number=0, label="Cancel setup"),
+                )
+            )
+            choice = self._choice(
+                reader,
+                GuidedMenuView(
+                    title=title,
+                    step="Step 1 of 3 - Data source",
+                    summary=(
+                        *explanation,
+                        "No strategy or scan has been started.",
+                    ),
+                    options=tuple(options),
+                    prompt="Select an option: ",
+                ),
+            )
+            if choice == 0:
+                return None
+            if choice == 9:
+                raise _BackToProvider
+            if choice == 3 and demo is not None:
+                return self.providers.select(original, demo.provider_id).state
+            if choice == 1:
+                validation = self._read_store_and_validate(selected, reader)
+            else:
+                validation = self.providers.test_credential(selected)
+                self.terminal.show_credential_validation(validation)
+            if validation.state is CredentialValidationState.VALID:
+                return selected
 
     def _choose_strategy(
         self,

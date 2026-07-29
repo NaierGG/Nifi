@@ -524,7 +524,7 @@ def test_rejected_live_key_can_fall_back_to_demo_before_strategy_choice(
             "2",
             "1",
             "synthetic-rejected-key",
-            "2",
+            "3",
             "1",
             "2",
             "/exit",
@@ -536,7 +536,73 @@ def test_rejected_live_key_can_fall_back_to_demo_before_strategy_choice(
     output = stream.getvalue()
     assert provider.validation_calls == 1
     assert "API key test for provider keyed: rejected." in output
-    assert "The API key could not be validated" in output
+    assert "The provider rejected this API key" in output
+    assert "Selected provider: demo" in output
+    assert "synthetic-rejected-key" not in output
+
+
+def test_rejected_live_key_retry_reads_replacement_without_nested_menu(
+    console_capture: tuple[Console, StringIO],
+) -> None:
+    console, stream = console_capture
+    provider = KeyedTestProvider()
+    context = application_context(
+        console,
+        provider_registry=ProviderRegistry((DemoProvider(), provider)),
+    )
+    reader = SequenceReader(
+        (
+            "/start",
+            "2",
+            "1",
+            "synthetic-rejected-key",
+            "1",
+            f"  {EXPECTED_TEST_KEY}  ",
+            "0",
+            "/exit",
+        )
+    )
+
+    assert shell_for(context).run(reader) == 0
+
+    output = stream.getvalue()
+    assert provider.validation_calls == 2
+    assert reader.secret_prompts == [
+        "API key (input hidden): ",
+        "API key (input hidden): ",
+    ]
+    assert output.count("This provider requires an API key") == 1
+    assert "The provider rejected this API key" in output
+    assert "API key test for provider keyed: valid." in output
+    assert EXPECTED_TEST_KEY not in output
+
+
+def test_rejected_live_key_can_return_to_provider_menu(
+    console_capture: tuple[Console, StringIO],
+) -> None:
+    console, stream = console_capture
+    provider = KeyedTestProvider()
+    context = application_context(
+        console,
+        provider_registry=ProviderRegistry((DemoProvider(), provider)),
+    )
+    reader = SequenceReader(
+        (
+            "/start",
+            "2",
+            "1",
+            "synthetic-rejected-key",
+            "9",
+            "1",
+            "0",
+            "/exit",
+        )
+    )
+
+    assert shell_for(context).run(reader) == 0
+
+    output = stream.getvalue()
+    assert output.count("Choose a data source") == 2
     assert "Selected provider: demo" in output
     assert "synthetic-rejected-key" not in output
 

@@ -195,8 +195,12 @@ required stock-universe or fundamental endpoints.
 In `/start`, live providers follow a strict order: choose the provider, enter a missing key through
 the hidden prompt, validate it, discover account capabilities, and only then choose a screening
 goal. A rejected key cannot reach the strategy or scan step; the user can retry, use Demo, or
-cancel. Strategies unsupported by the selected provider/account are visibly disabled with a
-reason. If a valid key has no usable stock universe or compatible screen, recovery actions are
+cancel. The recovery panel distinguishes a provider rejection from a temporary verification
+failure and offers direct hidden replacement, retry with the stored key, another registered data
+source, or Demo without nesting the original key-entry menu. Accidental surrounding clipboard
+whitespace is removed before secure storage. Strategies unsupported by the selected
+provider/account are visibly disabled with a reason. If a valid key has no usable stock universe
+or compatible screen, recovery actions are
 placed before the unavailable strategy list: option `8` continues with the registered offline
 Demo and option `9` returns to data-source selection, where another registered live provider can
 be chosen. Cancelling `/start` restores the prior provider/strategy session, while a key already
@@ -373,8 +377,12 @@ creates a new run ID; it does not alter the old snapshot.
 - **A provider capability or filter is unavailable:** run `/provider capabilities`; the account
   plan may not expose the endpoint or metric. Select another supported strategy/filter or use the
   demo provider.
-- **Authentication fails:** verify the active provider and key in the provider dashboard, replace
-  it with `/apikey set`, then use `/apikey test`. Authentication failures are not retried.
+- **Authentication is rejected:** confirm the key belongs to the selected provider—FMP and
+  Massive keys are not interchangeable—and is active in that provider's dashboard. Guided mode
+  can replace it securely, retry the stored key, select another provider, or use Demo. A rejected
+  key remains securely stored but marked rejected until replaced or removed.
+- **Authentication cannot be verified:** this indicates a timeout, network failure, rate limit, or
+  temporary provider problem rather than a proven bad key. Retry validation later or use Demo.
 - **Timeout, DNS, or quota error:** requests and retries are bounded. Retry later, inspect
   `/usage`, or use cached/demo data. The application never fabricates missing results.
 - **No results:** inspect `/filters`, choose the intended missing-data mode, and check capability,

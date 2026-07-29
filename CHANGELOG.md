@@ -5,6 +5,14 @@ Commit and pull-request metadata.
 
 ## [Unreleased]
 
+### Fixed
+
+- Guided live-provider credential recovery no longer nests the initial key-entry menu after a
+  rejection. Users can immediately replace or retest the key, choose another registered provider,
+  use Demo, or cancel.
+- Hidden key input removes accidental clipboard whitespace before secure storage and validation,
+  while rejected credentials remain isolated per provider and never appear in terminal output.
+
 ## [1.4.0] - 2026-07-29
 
 ### Added

@@ -36,7 +36,7 @@ were reviewed against the Phase 9 security boundaries.
 - Release automation builds unsigned artifacts truthfully, generates a CycloneDX SBOM, and creates
   a draft release only. It does not publish to PyPI, add credential material, weaken TLS, or grant
   an unapproved license. `LICENSE_PENDING.md` records that no public license is granted.
-- Final delta verification passed with **496 tests and 90.16% branch-aware coverage**. Ruff and
+- Final delta verification passed with **499 tests and 90.14% branch-aware coverage**. Ruff and
   mypy passed; Bandit produced no findings; detect-secrets returned an empty `results` object;
   pip-audit found no known third-party dependency vulnerability; and pip check reported no broken
   requirements.

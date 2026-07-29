@@ -172,7 +172,10 @@ class ProviderService:
         if not descriptor.requires_api_key:
             raise CredentialNotRequiredError
         try:
-            credential = SecretValue(secret)
+            # Clipboard copies commonly include one trailing newline or surrounding spaces.
+            # Provider keys cannot meaningfully contain those characters, so normalize them
+            # before the opaque credential crosses into storage or provider code.
+            credential = SecretValue(secret.strip())
         except ValueError:
             raise CredentialInputError from None
         status = self._credentials.set(descriptor.provider_id, credential)

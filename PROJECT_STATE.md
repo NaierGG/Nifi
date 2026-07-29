@@ -39,6 +39,10 @@ adding the non-secret `language` setting.
 - Added a numbered Guided Custom editor that discovers categories, fields, and operators from the
   canonical metric registry and applies changes through the existing parser and immutable
   `FilterService`. Cancel, failure, and Ctrl+C restore the pre-editor state.
+- Repaired Guided live-key recovery observed in a real Windows terminal. A rejected or temporarily
+  unverifiable key now offers direct hidden replacement, validation retry, another registered data
+  source, Demo, or cancel without nesting the initial key menu. Surrounding clipboard whitespace
+  is removed before secure storage; provider-specific isolation and redaction remain intact.
 - Added `UserPreferences.language` with `en` default and `ko` selection, a typed catalog with
   English fallback, and localized high-traffic Guided/help strings. This is an extensible runtime
   scaffold, not an uncontrolled full-document translation.
@@ -59,7 +63,7 @@ adding the non-secret `language` setting.
 ### Verification
 
 - Ruff format check and lint passed; mypy reported no issues in 172 source files.
-- The ResourceWarning-as-error branch-aware suite passed: **496 tests**, **90.16% aggregate
+- The ResourceWarning-as-error branch-aware suite passed: **499 tests**, **90.14% aggregate
   coverage**.
 - Bandit produced no findings. detect-secrets returned an empty `results` object. pip-audit found
   no known third-party dependency vulnerability and skipped only the unpublished local package;

@@ -110,6 +110,16 @@ def test_provider_service_requires_active_provider_and_key() -> None:
         service.usage(selected)
 
 
+def test_provider_service_removes_accidental_credential_whitespace() -> None:
+    provider = KeyedTestProvider()
+    service = ProviderService(ProviderRegistry((provider,)), credential_manager())
+    selected = service.select(SessionState(), "keyed").state
+
+    service.set_credential(selected, f" \t{EXPECTED_TEST_KEY}\r\n")
+
+    assert service.test_credential(selected).state is CredentialValidationState.VALID
+
+
 class MutableClock:
     """Small deterministic clock for process-local capability cache expiry."""
 

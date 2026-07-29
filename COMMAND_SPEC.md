@@ -80,8 +80,11 @@ Input: no arguments. Output: a three-step numbered workflow: registered data sou
 screening goal, then human-readable default-condition review. A credential-required live provider
 must obtain a key through the non-echoing secret reader and validate it before the strategy menu is
 shown. Account-aware capabilities disable unsupported strategies with a reason. A rejected key
-offers retry, Demo fallback when registered, or cancellation. `0` cancels and explicit back
-choices return to an earlier step. Availability uses the same broad-feature, default-filter metric,
+offers direct hidden replacement, validation retry, another registered data source, Demo fallback
+when registered, or cancellation without nesting the initial key-entry prompt. Accidental
+leading/trailing clipboard whitespace is removed before secure storage; no key fragment, length,
+store identifier, or upstream response body is displayed. `0` cancels and explicit back choices
+return to an earlier step. Availability uses the same broad-feature, default-filter metric,
 identity, and history-derived metric rules as run preflight. When no strategy is compatible, all
 strategies remain visible and disabled with human-readable gaps; if a registered Demo exists,
 option `8` switches to it and resumes strategy selection without a network call. Cancellation
