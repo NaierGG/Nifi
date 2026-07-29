@@ -17,6 +17,11 @@ from stock_screener.application.providers import ProviderService
 from stock_screener.application.results import ResultService
 from stock_screener.application.screening import ScreeningService
 from stock_screener.application.strategies import StrategyService
+from stock_screener.cli.guided_filters import (
+    GuidedFilterCancelled,
+    GuidedFilterEditor,
+    GuidedFilterEnded,
+)
 from stock_screener.cli.readers import CommandReader
 from stock_screener.domain.credentials import CredentialState
 from stock_screener.domain.providers import (
@@ -24,6 +29,7 @@ from stock_screener.domain.providers import (
     ProviderCapabilities,
 )
 from stock_screener.domain.strategies import StrategyDefinition
+from stock_screener.localization import MessageKey, Translator
 from stock_screener.rendering.formatting import MetricDisplayFormatter
 
 
@@ -64,6 +70,7 @@ class GuidedFlow:
     results: ResultService
     dashboard: DashboardService
     formatter: MetricDisplayFormatter
+    filter_editor: GuidedFilterEditor
 
     def home_session(
         self,
@@ -73,34 +80,47 @@ class GuidedFlow:
         """Keep Guided users in a numbered, state-aware Home experience."""
 
         current = state
+        translator = Translator(current.preferences.language)
         try:
             while True:
                 self.terminal.show_home(self.dashboard.home(current))
-                options = [GuidedMenuOption(number=1, label="Start a new stock screen")]
+                translator = Translator(current.preferences.language)
+                options = [
+                    GuidedMenuOption(
+                        number=1,
+                        label=translator.text(MessageKey.START_SCREEN),
+                    )
+                ]
                 if current.last_screening_result is not None:
                     options.extend(
                         (
-                            GuidedMenuOption(number=2, label="Browse current results"),
-                            GuidedMenuOption(number=3, label="Open a result"),
+                            GuidedMenuOption(
+                                number=2,
+                                label=translator.text(MessageKey.BROWSE_RESULTS),
+                            ),
+                            GuidedMenuOption(
+                                number=3,
+                                label=translator.text(MessageKey.OPEN_RESULT),
+                            ),
                         )
                     )
                 options.extend(
                     (
                         GuidedMenuOption(
                             number=8,
-                            label="Advanced command prompt",
-                            description="Use slash commands and all advanced controls.",
+                            label=translator.text(MessageKey.ADVANCED_PROMPT),
+                            description=translator.text(MessageKey.ADVANCED_PROMPT_DESCRIPTION),
                         ),
-                        GuidedMenuOption(number=0, label="Exit Nifi"),
+                        GuidedMenuOption(number=0, label=translator.text(MessageKey.EXIT)),
                     )
                 )
                 choice = self._choice(
                     reader,
                     GuidedMenuView(
-                        title="Guided Home",
-                        summary=("Choose a number. You do not need to memorize slash commands.",),
+                        title=translator.text(MessageKey.GUIDED_HOME_TITLE),
+                        summary=(translator.text(MessageKey.GUIDED_HOME_SUMMARY),),
                         options=tuple(options),
-                        prompt="Select an action: ",
+                        prompt=translator.text(MessageKey.SELECT_ACTION),
                     ),
                 )
                 if choice == 0:
@@ -149,6 +169,13 @@ class GuidedFlow:
                     return original
                 selection = self.strategies.load(provider_state, definition)
                 candidate = selection.state
+                if definition.strategy_id == "custom":
+                    try:
+                        candidate = self.filter_editor.edit(candidate, reader)
+                    except GuidedFilterCancelled:
+                        return original
+                    except GuidedFilterEnded:
+                        raise _GuidedEnded from None
                 self._show_conditions(candidate, definition)
                 action = self._choice(
                     reader,
@@ -267,7 +294,7 @@ class GuidedFlow:
         choice = self._choice(
             reader,
             GuidedMenuView(
-                title="Choose a data source",
+                title=Translator(state.preferences.language).text(MessageKey.CHOOSE_PROVIDER),
                 step="Step 1 of 3 - Data source",
                 options=tuple(options),
                 prompt="Select a provider number, or 0 to cancel: ",

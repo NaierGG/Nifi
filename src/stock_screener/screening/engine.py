@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal
+from time import monotonic
 from uuid import UUID
 
 from stock_screener.application.ports import MarketDataProvider
@@ -53,6 +54,7 @@ from stock_screener.indicators import (
 )
 from stock_screener.risk import evaluate_risk_warnings
 from stock_screener.scoring import ScoreResult, score_record
+from stock_screener.screening.deadline import RunDeadline
 from stock_screener.screening.metrics import (
     FUNDAMENTAL_METRICS,
     IDENTITY_METRICS,
@@ -63,6 +65,7 @@ from stock_screener.screening.metrics import (
     observation_for,
     observations_for,
 )
+from stock_screener.screening.session_cache import SessionMemoizingProvider
 
 MAX_UNIVERSE = 10_000
 UNIVERSE_PAGE_SIZE = 1_000
@@ -139,8 +142,14 @@ def preflight_capabilities(
 class ScreeningEngine:
     """Execute deterministic staged screens against the canonical provider port."""
 
-    def __init__(self, metric_registry: MetricRegistry) -> None:
+    def __init__(
+        self,
+        metric_registry: MetricRegistry,
+        *,
+        monotonic_clock: Callable[[], float] = monotonic,
+    ) -> None:
         self._metrics = metric_registry
+        self._monotonic = monotonic_clock
 
     def run(
         self,
@@ -155,7 +164,12 @@ class ScreeningEngine:
         """Execute all stages after a no-data-call capability preflight."""
 
         preflight_capabilities(request, strategy, capabilities)
-        identities, diagnostics, partial = self._build_universe(provider, credential, request)
+        deadline = RunDeadline.start(request.run_budget_seconds, self._monotonic)
+        deadline.check("preflight")
+        provider = SessionMemoizingProvider(provider)
+        identities, diagnostics, partial = self._build_universe(
+            provider, credential, request, deadline
+        )
         candidates = [
             _Candidate(identity=item, record=StockRecord(identity=item)) for item in identities
         ]
@@ -167,6 +181,7 @@ class ScreeningEngine:
             self._filters_for(request, MetricCategory.IDENTITY),
             request,
             audits,
+            deadline,
         )
         stages.append(PipelineStageCount(stage="identity_filters", candidates=len(candidates)))
 
@@ -190,6 +205,7 @@ class ScreeningEngine:
                 ),
                 history_to=request.requested_at if derive_market_metrics else None,
                 refresh=request.refresh,
+                deadline=deadline,
             )
             partial = partial or cheap.partial
             diagnostics += cheap.diagnostics
@@ -208,6 +224,7 @@ class ScreeningEngine:
             self._filters_for(request, MetricCategory.PRICE_LIQUIDITY),
             request,
             audits,
+            deadline,
         )
         stages.append(
             PipelineStageCount(stage="market_liquidity_filters", candidates=len(candidates))
@@ -236,6 +253,7 @@ class ScreeningEngine:
                 ),
                 history_to=request.requested_at if derive_metrics else None,
                 refresh=request.refresh,
+                deadline=deadline,
             )
             partial = partial or enriched.partial
             diagnostics += enriched.diagnostics
@@ -262,10 +280,12 @@ class ScreeningEngine:
                 MetricCategory.FINANCIAL_STABILITY,
             }
         )
-        candidates = self._apply_group(candidates, fundamental_filters, request, audits)
+        candidates = self._apply_group(candidates, fundamental_filters, request, audits, deadline)
         stages.append(PipelineStageCount(stage="fundamental_filters", candidates=len(candidates)))
 
-        for candidate in candidates:
+        for index, candidate in enumerate(candidates):
+            if index % FETCH_BATCH_SIZE == 0:
+                deadline.check("technical_calculation")
             history = histories.get(candidate.identity.symbol)
             if history is not None:
                 candidate.record = add_required_indicators(
@@ -279,11 +299,14 @@ class ScreeningEngine:
             self._filters_for(request, MetricCategory.TECHNICAL),
             request,
             audits,
+            deadline,
         )
         stages.append(PipelineStageCount(stage="technical_filters", candidates=len(candidates)))
 
         unranked: list[ScreeningMatch] = []
-        for candidate in candidates:
+        for index, candidate in enumerate(candidates):
+            if index % FETCH_BATCH_SIZE == 0:
+                deadline.check("scoring")
             score = score_record(
                 candidate.record,
                 strategy.scoring,
@@ -357,6 +380,7 @@ class ScreeningEngine:
         provider: MarketDataProvider,
         credential: SecretValue | None,
         request: ScreeningRequest,
+        deadline: RunDeadline,
     ) -> tuple[tuple[SecurityIdentity, ...], tuple[str, ...], bool]:
         securities: list[SecurityIdentity] = []
         diagnostics: list[str] = []
@@ -364,6 +388,7 @@ class ScreeningEngine:
         seen_cursors: set[str] = set()
         partial = False
         while len(securities) < MAX_UNIVERSE:
+            deadline.check("eligible_universe")
             try:
                 page = provider.security_universe(
                     ProviderUniverseRequest(
@@ -432,12 +457,14 @@ class ScreeningEngine:
         history_from: datetime | None = None,
         history_to: datetime | None = None,
         refresh: bool = False,
+        deadline: RunDeadline,
     ) -> _FetchBundle:
         records: dict[str, StockRecord] = {}
         histories: dict[str, HistoricalPriceSeries] = {}
         diagnostics: list[str] = []
         partial = False
         for start in range(0, len(symbols), FETCH_BATCH_SIZE):
+            deadline.check("provider_fetch")
             batch = symbols[start : start + FETCH_BATCH_SIZE]
             try:
                 result = provider.fetch_records(
@@ -483,11 +510,14 @@ class ScreeningEngine:
         conditions: tuple[FilterCondition, ...],
         request: ScreeningRequest,
         audits: list[CandidateAudit],
+        deadline: RunDeadline,
     ) -> list[_Candidate]:
         if not conditions:
             return candidates
         survivors: list[_Candidate] = []
-        for candidate in candidates:
+        for index, candidate in enumerate(candidates):
+            if index % FETCH_BATCH_SIZE == 0:
+                deadline.check("filter_evaluation")
             evaluations = [self._evaluate(candidate.record, item, request) for item in conditions]
             candidate.evaluations.extend(evaluations)
             if any(item.outcome is FilterEvaluationOutcome.FAILED for item in evaluations):

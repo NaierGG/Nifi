@@ -22,6 +22,13 @@ class NumberFormat(StrEnum):
     FULL = "full"
 
 
+class Language(StrEnum):
+    """Supported user-interface catalog languages."""
+
+    ENGLISH = "en"
+    KOREAN = "ko"
+
+
 class PreferenceName(StrEnum):
     """Allow-listed settings exposed by ``/settings``."""
 
@@ -30,6 +37,7 @@ class PreferenceName(StrEnum):
     CONFIRM_EXIT = "confirm_exit"
     NUMBER_FORMAT = "number_format"
     SHOW_NEXT_ACTIONS = "show_next_actions"
+    LANGUAGE = "language"
 
 
 class PreferenceSource(StrEnum):
@@ -47,12 +55,13 @@ class UserPreferences(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    schema_version: int = Field(default=1, ge=1, le=1)
+    schema_version: int = Field(default=2, ge=2, le=2)
     interaction_mode: InteractionMode = InteractionMode.GUIDED
     page_size: int = Field(default=DEFAULT_PAGE_SIZE, ge=5, le=100)
     confirm_exit: bool = True
     number_format: NumberFormat = NumberFormat.COMPACT
     show_next_actions: bool = True
+    language: Language = Language.ENGLISH
     user_overrides: frozenset[PreferenceName] = frozenset()
     mode_selected: bool = False
 

@@ -1,17 +1,50 @@
 # Phase 9 Security and Reliability Review
 
-## Status
+## Original Phase 9 baseline
 
 - Review date: 2026-07-22
 - Scope: complete repository source, tests, synthetic FMP fixtures, configuration, local
   persistence/export paths, provider transport, dependency metadata, and terminal rendering
 - Runtime reviewed: 64-bit CPython 3.12.13 on Windows
 - Result: complete; no open critical or high-severity finding
-- Application version: `0.9.0`
+- Application version at this baseline: `0.9.0`
 
 This review did not use a live market-data key, upload repository content to a scanning service, or
 exercise a trading path. Automated provider tests remained offline and used HTTPX mock transports.
 `pip-audit` made advisory/package-metadata lookups only.
+
+## Nifi 1.4.0 engineering delta review
+
+Review date: 2026-07-29. The Guided editor, localization, screening deadline, session-scoped fetch
+reuse, dependency constraints, CI/release automation, packaging changes, and module decomposition
+were reviewed against the Phase 9 security boundaries.
+
+- The Guided Custom editor reuses the bounded parser and immutable `FilterService`; it does not
+  evaluate expressions, execute shell input, or create a second validation path.
+- Preferences schema 2 adds only an allow-listed `en|ko` language value. Atomic fixed-path storage,
+  bounded reads, corruption recovery, owner-permission attempts, and the prohibition on secrets
+  remain unchanged.
+- Fetch reuse is scoped to one run and stores only canonical normalized records, statements, and
+  histories. Cache identity and values contain no credential, authorization header, URL, raw
+  provider body, export field, or diagnostic text.
+- The monotonic run budget is bounded to `1..3600` seconds and checked between provider/screening
+  stages. Expiry produces the sanitized `E_RUN_DEADLINE` cancellation path, preserves prior
+  immutable state, and does not publish a misleading partial history snapshot.
+- `.pip-audit-cache/` was removed from version control. Security commands now consistently exclude
+  virtual environments, VCS data, tool caches, build trees, and generated artifacts without
+  excluding application source or committed fixtures.
+- Release automation builds unsigned artifacts truthfully, generates a CycloneDX SBOM, and creates
+  a draft release only. It does not publish to PyPI, add credential material, weaken TLS, or grant
+  an unapproved license. `LICENSE_PENDING.md` records that no public license is granted.
+- Final delta verification passed with **496 tests and 90.16% branch-aware coverage**. Ruff and
+  mypy passed; Bandit produced no findings; detect-secrets returned an empty `results` object;
+  pip-audit found no known third-party dependency vulnerability; and pip check reported no broken
+  requirements.
+
+Residual risk: the deadline cannot preempt a synchronous provider request already in progress, so
+the existing shorter HTTP transport timeout remains the inner bound. Constraints improve
+repeatability but are not hash-locked, Windows artifacts remain unsigned, the SBOM is not signed,
+and no live paid-provider account was used.
 
 ## Nifi 1.3.0 multi-provider delta review
 
@@ -147,17 +180,18 @@ $env:PYTHONUTF8='1'; .venv\Scripts\python.exe -m pip_audit --local --cache-dir .
    per-user locations; same-user processes, administrators, synchronized folders, antivirus, and
    reparse points remain able to observe or interfere. A future packaged release should inspect
    Windows ACLs explicitly.
-2. Dependencies use bounded compatible ranges but no hash-locked, signed release manifest exists.
-   Direct dependencies are public, unambiguous packages and the current environment audited clean;
-   signing, reproducible locks/SBOM, and update verification remain release decisions.
+2. Dependencies use a generated CPython 3.12 constraints file and release automation generates a
+   CycloneDX SBOM, but neither is hash-locked or signed. Direct dependencies are public,
+   unambiguous packages and the current environment audited clean; signing, attestations, and
+   update verification remain release decisions.
 3. Python cannot reliably zero immutable secret strings. Same-user malware, debuggers, clipboard
    managers, a compromised OS/keyring, and process-memory inspection remain out of scope.
 4. Screening history has no automatic retention/disk quota and can reveal research interests.
    Logs are bounded, but history/cache/export privacy and optional at-rest encryption remain policy
    decisions.
-5. Synchronous provider calls have bounded per-request timeouts/retries and Ctrl+C handling but no
-   separately enforced total run deadline. Very large licensed universes can still produce long
-   bounded scans.
+5. A separately enforced monotonic total run deadline now stops work between bounded screening
+   stages. It cannot preempt a synchronous provider request already executing, so a single call is
+   still bounded by its explicit per-request timeout/retry policy.
 6. No live FMP key/account test was run. Entitlements, provider schema drift, quotas, adjusted-data
    semantics, licensing, and redistribution behavior require an explicit manual production review.
 7. The Terms and non-advice copy, signed distribution format, enterprise proxy/custom CA support,

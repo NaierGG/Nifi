@@ -7,7 +7,8 @@ context-aware command-palette enhancement: the Phase 10 Windows-friendly MVP, Gu
 modes, bounded persisted preferences, the numbered `/start` workflow, `/home`, `/settings`,
 state-aware prompts, centralized metric-aware display formatting, contextual next actions, exit
 confirmation, bounded in-memory command history, and registry-derived `prompt_toolkit`
-autocomplete. Before making changes, read
+autocomplete, followed by the Nifi 1.4 engineering stabilization described below. Before making
+changes, read
 `PROJECT_STATE.md`, `SPEC.md`, `ARCHITECTURE.md`, `COMMAND_SPEC.md`, `DATA_DICTIONARY.md`,
 `FMP_MAPPING.md`, `MASSIVE_MAPPING.md`, `STRATEGY_DEFINITIONS.md`, `ANALYTICS_MODEL.md`, `SECURITY_MODEL.md`,
 `TEST_STRATEGY.md`, `SECURITY_REVIEW.md`, and `RELEASE_CHECKLIST.md`.
@@ -113,6 +114,16 @@ statement/history enrichment, and exact mappings in `MASSIVE_MAPPING.md`. A succ
 check never implies snapshot/fundamental/history entitlement; account discovery must continue to
 gate strategies. In Guided all-strategies-disabled recovery, Demo and data-source-change actions
 remain above the disabled strategy list so they are visible without scrolling.
+
+The 1.4 engineering stabilization keeps CPython 3.12.x as the explicit supported runtime and
+preserves all legacy entry points. Guided Custom editing must remain registry-derived and reuse
+the existing parser/immutable filter service. Preference schema 2 adds only `language`; English is
+the complete default and Korean messages fall back to English. Preserve run-scoped canonical
+fetch reuse without credential/raw-payload storage and the monotonic 1..3600-second run budget,
+whose expiry leaves the previous immutable result intact. Command/shell/provider decomposition
+must retain compatibility facades, explicit bootstrap composition, and inward dependencies.
+Generated audit/build artifacts remain untracked. Releases remain unsigned and the public-license
+decision remains explicitly pending in `LICENSE_PENDING.md`.
 
 ## Architectural guardrails
 

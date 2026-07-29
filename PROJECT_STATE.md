@@ -2,6 +2,120 @@
 
 ## Current phase
 
+**Nifi 1.4.0 engineering stabilization: Complete**
+
+Authorized and completed on 2026-07-29. This release keeps Nifi read-only and non-trading while
+adding Guided Custom-filter editing, an English-first localization boundary with an initial Korean
+catalog, run-scoped normalized fetch reuse, an explicit total run budget, smaller command/CLI and
+provider responsibility modules, reproducible constraints, repository automation, and release
+engineering. Strategy, score, indicator, warning, Terms, consent, preset, history, cache, and
+export schemas remain unchanged. Preferences migrate compatibly from schema 1 to schema 2 by
+adding the non-secret `language` setting.
+
+### Baseline reproduced
+
+- The existing 1.3.0 source baseline passed Ruff, mypy, Bandit, detect-secrets, pip check, and
+  **484 tests with 90.42% branch-aware coverage** before feature work.
+- Bare `python` was not available on this PowerShell `PATH`; the repository's
+  `.venv\Scripts\python.exe` was CPython 3.12.13 and was used for reproducible verification.
+- pip-audit initially encountered a Windows legacy-code-page decode failure caused by the
+  non-ASCII workspace path. Running Python in UTF-8 mode resolved the tooling issue and the audit
+  found no vulnerability.
+- The original standalone build could not remove an old OneDrive-backed PyInstaller work
+  directory. The build now uses isolated temporary work/output directories, publishes only the
+  final ignored ZIP, and performs version and deterministic-demo executable smoke tests.
+- A committed `.pip-audit-cache/` tree was identified and removed; cache, build, tox/nox, and
+  artifact paths are now ignored and consistently excluded from security scans.
+
+### Delivered
+
+- Split command registration from application/provider/filter/screening/result/persistence handler
+  families. `commands/dispatcher.py` remains a compatibility facade. Split shell session control,
+  prompt projection, action handling, and error policy while preserving immutable `SessionState`,
+  injected `CommandReader`, and `TerminalPort`.
+- Added provider-owned authentication, capability, universe, fetch, usage, and concern-specific
+  mapping entry points for FMP and Massive. Provider DTOs and names remain outside the domain and
+  application layers; adapter composition remains explicit.
+- Added a numbered Guided Custom editor that discovers categories, fields, and operators from the
+  canonical metric registry and applies changes through the existing parser and immutable
+  `FilterService`. Cancel, failure, and Ctrl+C restore the pre-editor state.
+- Added `UserPreferences.language` with `en` default and `ko` selection, a typed catalog with
+  English fallback, and localized high-traffic Guided/help strings. This is an extensible runtime
+  scaffold, not an uncontrolled full-document translation.
+- Added per-run canonical provider memoization. It reuses compatible security, statement, and
+  history results only inside one screening run and never retains credentials, headers, URLs, or
+  raw provider payloads.
+- Added a monotonic total run deadline (`300` seconds by default, bounded to `1..3600`) and
+  `/run --timeout <seconds>`. Deadline expiry returns a sanitized cancellation error and preserves
+  the previous immutable result/history state. In-flight HTTP calls remain bounded by their
+  shorter transport timeouts.
+- Normalized package metadata at version `1.4.0`, declared CPython `>=3.12,<3.13`, retained `nifi`,
+  `stockscreener`, and module launch compatibility, added a constraints workflow, and recorded the
+  unresolved public-license decision in `LICENSE_PENDING.md`.
+- Added Linux/Windows CI, draft tag-release automation, dependency updates, issue/PR templates,
+  CODEOWNERS, wheel/sdist and unsigned Windows artifact builds, CycloneDX SBOM generation,
+  Conventional Commit guidance, ADRs, and a release plan.
+
+### Verification
+
+- Ruff format check and lint passed; mypy reported no issues in 172 source files.
+- The ResourceWarning-as-error branch-aware suite passed: **496 tests**, **90.16% aggregate
+  coverage**.
+- Bandit produced no findings. detect-secrets returned an empty `results` object. pip-audit found
+  no known third-party dependency vulnerability and skipped only the unpublished local package;
+  pip check found no broken requirements.
+- Constrained editable installation, wheel/sdist build, CycloneDX SBOM generation, all three launch
+  paths, and the deterministic offline Guided demo passed.
+- The repaired Windows build produced and smoke-tested an unsigned one-folder executable and
+  published `artifacts/windows/nifi-windows-onefolder-20260729-171036.zip`.
+
+Exact successful commands:
+
+```powershell
+.venv\Scripts\python.exe -m pip install --upgrade pip
+.venv\Scripts\python.exe -m pip install -e ".[dev,standalone,release]" -c requirements\constraints-py312.txt
+.venv\Scripts\python.exe -m ruff format .
+.venv\Scripts\python.exe -m ruff format --check .
+.venv\Scripts\python.exe -m ruff check .
+.venv\Scripts\python.exe -m mypy src tests
+.venv\Scripts\python.exe -W error::ResourceWarning -m pytest -q
+.venv\Scripts\python.exe -m bandit -q -r src -f txt
+.venv\Scripts\python.exe -m detect_secrets scan --all-files --exclude-files '(^|[\\/])(\.venv|\.git|\.mypy_cache|\.pytest_cache|\.ruff_cache|\.pip-audit-cache|dist|build|artifacts)([\\/]|$)' .
+$env:PYTHONUTF8='1'; .venv\Scripts\python.exe -m pip_audit --local --progress-spinner off
+.venv\Scripts\python.exe -m pip check
+$env:PYTHONUTF8='1'; .venv\Scripts\python.exe -m build
+.venv\Scripts\cyclonedx-py.exe environment --output-format JSON --output-file artifacts\nifi-sbom.json
+.venv\Scripts\nifi.exe --version
+.venv\Scripts\stockscreener.exe --version
+.venv\Scripts\python.exe -m stock_screener --version
+.venv\Scripts\python.exe -m stock_screener --demo
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build_windows.ps1 -Python python
+git diff --check
+```
+
+### Known limitations and unresolved decisions
+
+- Public-license intent remains unresolved. `LICENSE_PENDING.md` deliberately grants no public
+  license; a maintainer/legal decision is required before describing the repository as open source.
+- Python 3.13 is not claimed or tested. The supported and CI-validated line is 64-bit CPython
+  3.12.x on Windows 10/11; Ubuntu CI is a fast compatibility/quality environment.
+- Windows artifacts are unsigned. Release signing, provenance/attestation, trusted publishing, and
+  a publication destination remain maintainer decisions; the release workflow creates drafts and
+  does not publish to PyPI.
+- No live FMP or Massive account was exercised. Endpoint entitlements, quotas, licensed-data
+  redistribution, schema drift, latency, and provider availability remain account dependent.
+- The Korean catalog intentionally covers primary runtime onboarding/help paths and falls back to
+  English. A complete localization review and native-speaker copy approval remain future work.
+- The deadline is checked between bounded screening stages; Python cannot preempt a synchronous
+  provider call already executing. Per-request TLS/timeouts/retries remain the inner bound.
+- Memoization is intentionally run-scoped and normalized-only. Persistent cache behavior and
+  immutable historical snapshot semantics are unchanged.
+- Command/shell responsibility boundaries and provider concern modules are established, but some
+  legacy adapter/mapping compatibility cores remain sizeable. Further mechanical extraction should
+  be a focused follow-up rather than mixed with behavior changes.
+
+## Nifi 1.3.0 multi-provider reliability update (historical)
+
 **Nifi 1.3.0 multi-provider reliability update: Complete**
 
 Authorized on 2026-07-28. This scoped post-MVP update adds a second account-aware live provider

@@ -305,3 +305,20 @@ Post-1.1 audit regressions cover:
   explicit experimental-score disclosure;
 - startup with malformed/unavailable ambient SOCKS proxy configuration while TLS verification and
   all existing transport bounds remain enabled.
+
+## 13. Nifi 1.4 engineering regression boundary
+
+- Guided Custom tests select category, metric, and operator from registry-derived numbered menus,
+  add/edit/remove/reset through the existing filter service, run without typed metric identifiers,
+  and prove cancellation rollback.
+- Preference tests prove English default behavior, Korean catalog selection and fallback,
+  schema-1-to-schema-2 migration, bounded/atomic storage, and no credential fields.
+- Provider memoization tests count injected provider calls and prove a later compatible canonical
+  enrichment reuses the current run's record while incomplete resources still delegate.
+- Deadline tests use an injected monotonic clock and assert stage-bounded expiry, stable
+  `E_RUN_DEADLINE`, no secret/raw diagnostics, and preservation of the previous result.
+- Metadata tests keep `requires-python`, classifiers, primary/compatibility entry points,
+  `LICENSE_PENDING.md`, and package version aligned.
+- GitHub CI performs a fast Ubuntu quality/security job plus full Windows CPython 3.12 validation,
+  wheel/sdist and unsigned standalone builds, version/demo smokes, and artifact upload. Paid live
+  provider tests remain opt-in and outside default CI.

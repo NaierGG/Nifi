@@ -1,8 +1,9 @@
 # MVP Release Checklist
 
 > Historical record: this checklist captures the Phase 10 `1.0.0` acceptance run. The current
-> application is `1.3.0`; current verification evidence and limitations are recorded in
-> `PROJECT_STATE.md`. Historical commands and hashes below are intentionally not rewritten.
+> application is `1.4.0`; current verification evidence and limitations are recorded in
+> `PROJECT_STATE.md` and `docs/RELEASE_PLAN.md`. Historical commands and hashes below are
+> intentionally not rewritten.
 
 ## Release candidate
 

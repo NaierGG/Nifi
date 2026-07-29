@@ -18,7 +18,7 @@ def test_version_output(console_capture: tuple[Console, StringIO]) -> None:
     status = main(["--version"], console=console)
 
     assert status == 0
-    assert stream.getvalue() == "Nifi 1.3.0\n"
+    assert stream.getvalue() == "Nifi 1.4.0\n"
 
 
 def test_console_startup_in_deterministic_demo(
@@ -31,7 +31,7 @@ def test_console_startup_in_deterministic_demo(
     output = stream.getvalue()
     assert status == 0
     assert "Terms of Use version 2026-07-28 accepted." in output
-    assert "Nifi 1.3.0" in output
+    assert "Nifi 1.4.0" in output
     assert "Deterministic offline demo" in output
     assert "Choose how you want to use Nifi" in output
     assert "Welcome to Nifi" in output
@@ -118,4 +118,4 @@ def test_deterministic_demo_is_strict_cp949_console_safe() -> None:
 
     assert status == 0
     assert "Step 1 of 3 - Data source" in output
-    assert "Nifi 1.3.0" in output
+    assert "Nifi 1.4.0" in output

@@ -46,6 +46,8 @@ class FilePreferenceRepository:
             if len(text) > MAX_PREFERENCES_JSON_CHARACTERS:
                 return self._recovered_defaults()
             payload = json.loads(text)
+            if isinstance(payload, dict) and payload.get("schema_version") == 1:
+                payload = {**payload, "schema_version": 2, "language": "en"}
             preferences = UserPreferences.model_validate(payload)
         except (json.JSONDecodeError, UnicodeError, ValidationError, TypeError):
             return self._recovered_defaults()

@@ -9,6 +9,7 @@ from stock_screener.application.ports import PreferenceRepository
 from stock_screener.domain.errors import SettingUnknownError, SettingValueError
 from stock_screener.domain.preferences import (
     InteractionMode,
+    Language,
     NumberFormat,
     PreferenceName,
     PreferencesLoadResult,
@@ -114,7 +115,7 @@ class PreferenceService:
         value = getattr(preferences, name.value)
         if isinstance(value, bool):
             return "yes" if value else "no"
-        if isinstance(value, (InteractionMode, NumberFormat)):
+        if isinstance(value, (InteractionMode, NumberFormat, Language)):
             return value.value
         return str(value)
 
@@ -126,6 +127,8 @@ class PreferenceService:
             return tuple(item.value for item in InteractionMode)
         if name is PreferenceName.NUMBER_FORMAT:
             return tuple(item.value for item in NumberFormat)
+        if name is PreferenceName.LANGUAGE:
+            return tuple(item.value for item in Language)
         if name in {PreferenceName.CONFIRM_EXIT, PreferenceName.SHOW_NEXT_ACTIONS}:
             return ("yes", "no")
         return ("5", "10", "20", "50", "100")
@@ -143,6 +146,11 @@ class PreferenceService:
                 return NumberFormat(normalized)
             except ValueError:
                 raise SettingValueError("compact or full") from None
+        if name is PreferenceName.LANGUAGE:
+            try:
+                return Language(normalized)
+            except ValueError:
+                raise SettingValueError("en or ko") from None
         if name in {PreferenceName.CONFIRM_EXIT, PreferenceName.SHOW_NEXT_ACTIONS}:
             if normalized == "yes":
                 return True

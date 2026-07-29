@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from time import perf_counter
 
 from stock_screener.application.consent import ConsentService
 from stock_screener.application.context import ApplicationContext, SessionState
@@ -12,29 +11,26 @@ from stock_screener.application.dashboard import DashboardService
 from stock_screener.application.exports import ExportService
 from stock_screener.application.filters import FilterService
 from stock_screener.application.history import HistoryService
-from stock_screener.application.observability import (
-    LogLevel,
-    new_correlation_id,
-    safe_traceback_summary,
-)
+from stock_screener.application.observability import LogLevel, new_correlation_id
 from stock_screener.application.preferences import PreferenceService
 from stock_screener.application.presets import PresetService
 from stock_screener.application.providers import ProviderService
 from stock_screener.application.results import ResultService
 from stock_screener.application.screening import ScreeningService
 from stock_screener.application.strategies import StrategyService
-from stock_screener.cli.completion import build_completion_context
+from stock_screener.cli.action_handlers import localize_help_outcome
 from stock_screener.cli.consent import ConsentFlow
+from stock_screener.cli.error_policy import ShellErrorPolicy
 from stock_screener.cli.guided import GuidedFlow
-from stock_screener.cli.readers import CommandReader, CompletionAwareCommandReader
+from stock_screener.cli.guided_filters import GuidedFilterEditor
+from stock_screener.cli.readers import CommandReader
+from stock_screener.cli.session_controller import InteractiveSessionController
 from stock_screener.commands.dispatcher import CommandRegistry
-from stock_screener.commands.parser import parse_command
 from stock_screener.domain.errors import (
     ApplicationError,
     CacheCategoryError,
     ConfirmationDeclinedError,
     CredentialInputError,
-    InternalApplicationError,
     StrategyNotSelectedError,
 )
 from stock_screener.domain.persistence import CacheCategory
@@ -91,6 +87,7 @@ class TerminalShell:
             context.clock,
             self._history_service,
             context.result_sanitizer,
+            default_run_budget_seconds=context.settings.run_budget_seconds,
         )
         self._preference_service = PreferenceService(context.preference_repository)
         self._dashboard_service = DashboardService(
@@ -105,6 +102,24 @@ class TerminalShell:
             results=self._result_service,
             dashboard=self._dashboard_service,
             formatter=MetricDisplayFormatter(metric_registry),
+            filter_editor=GuidedFilterEditor(
+                terminal=context.terminal,
+                registry=metric_registry,
+                service=self._filter_service,
+                formatter=MetricDisplayFormatter(metric_registry),
+            ),
+        )
+        self._error_policy = ShellErrorPolicy(context.event_logger, context.terminal)
+        self._session_controller = InteractiveSessionController(
+            terminal=context.terminal,
+            commands=registry,
+            metrics=metric_registry,
+            strategies=strategy_registry,
+            providers=context.provider_registry,
+            preferences=self._preference_service,
+            presets=self._preset_service,
+            dashboard=self._dashboard_service,
+            errors=self._error_policy,
         )
 
     def run(self, reader: CommandReader) -> int:
@@ -165,89 +180,12 @@ class TerminalShell:
             if guided_exit:
                 state = state.after_command(request_exit=True)
 
-        while not state.exit_requested:
-            try:
-                if isinstance(reader, CompletionAwareCommandReader):
-                    reader.set_completion_context(
-                        build_completion_context(
-                            state=state,
-                            commands=self._registry,
-                            strategies=self._strategy_registry,
-                            providers=self._context.provider_registry,
-                            metrics=self._metric_registry,
-                            preferences=self._preference_service,
-                            presets=self._preset_service,
-                        )
-                    )
-                line = reader.read_command(terminal.prompt(self._dashboard_service.prompt(state)))
-            except KeyboardInterrupt:
-                terminal.show_interrupted()
-                continue
-            except EOFError:
-                terminal.show_end_of_input()
-                break
-
-            if not line.strip():
-                continue
-
-            correlation_id = new_correlation_id()
-            started = perf_counter()
-            outcome: CommandOutcome | None = None
-            try:
-                outcome = self._registry.dispatch(parse_command(line))
-                state, request_exit = self._handle_outcome(state, outcome, reader)
-            except KeyboardInterrupt:
-                self._log(
-                    "command.cancelled",
-                    level=LogLevel.INFO,
-                    correlation_id=correlation_id,
-                    context={"duration_ms": self._duration_ms(started)},
-                )
-                terminal.show_interrupted()
-                continue
-            except ApplicationError as error:
-                self._log(
-                    "command.failed",
-                    level=LogLevel.WARNING,
-                    correlation_id=correlation_id,
-                    context={
-                        "command_action": outcome.action.value if outcome is not None else None,
-                        "duration_ms": self._duration_ms(started),
-                        "error_category": error.category.value,
-                        "error_code": error.code,
-                        "retryable": error.retryable,
-                    },
-                )
-                terminal.show_error(error)
-                self._show_error_next_actions(state, outcome, error)
-                continue
-            except Exception as error:
-                self._log(
-                    "command.internal_failure",
-                    level=LogLevel.ERROR,
-                    correlation_id=correlation_id,
-                    context={
-                        "command_action": outcome.action.value if outcome is not None else None,
-                        "duration_ms": self._duration_ms(started),
-                        "exception_type": type(error).__name__,
-                        "traceback": safe_traceback_summary(error),
-                    },
-                )
-                terminal.show_error(InternalApplicationError(correlation_id))
-                continue
-            state = state.after_command(request_exit=request_exit)
-            self._log(
-                "command.completed",
-                level=LogLevel.INFO,
-                correlation_id=correlation_id,
-                context={
-                    "command_action": outcome.action.value,
-                    "duration_ms": self._duration_ms(started),
-                    "filters": len(state.active_filters),
-                    "provider_id": state.active_provider_id,
-                    "strategy_id": state.active_strategy_id,
-                },
-            )
+        state = self._session_controller.run(
+            state,
+            reader,
+            self._handle_outcome,
+            self._show_error_next_actions,
+        )
         self._log(
             "application.stopped",
             level=LogLevel.INFO,
@@ -298,20 +236,12 @@ class TerminalShell:
     ) -> None:
         """Keep diagnostics best-effort and independent from user-facing behavior."""
 
-        try:
-            self._context.event_logger.emit(
-                event_code,
-                level=level,
-                correlation_id=correlation_id,
-                component="cli.shell",
-                context=context,
-            )
-        except Exception:
-            return
-
-    @staticmethod
-    def _duration_ms(started: float) -> float:
-        return round(max(0.0, (perf_counter() - started) * 1_000), 3)
+        self._error_policy.emit(
+            event_code,
+            level=level,
+            correlation_id=correlation_id,
+            context=context,
+        )
 
     def _handle_outcome(
         self,
@@ -406,6 +336,7 @@ class TerminalShell:
                     outcome.allow_stale if outcome.allow_stale is not None else state.allow_stale
                 ),
                 refresh=outcome.refresh,
+                run_budget_seconds=outcome.run_budget_seconds,
             )
             state = screening_run.state
             terminal.show_screening_result(
@@ -582,7 +513,7 @@ class TerminalShell:
         elif action is CommandAction.SHOW_USAGE:
             terminal.show_provider_usage(self._provider_service.usage(state))
         else:
-            terminal.show_outcome(outcome)
+            terminal.show_outcome(localize_help_outcome(outcome, state.preferences.language))
         return state, request_exit
 
     def _select_api_key_provider(
@@ -814,6 +745,7 @@ class TerminalShell:
             missing_data_policy=record.result_snapshot.request.missing_data_policy,
             allow_stale=record.result_snapshot.request.allow_stale,
             refresh=True,
+            run_budget_seconds=record.result_snapshot.request.run_budget_seconds,
         )
         terminal.show_history_record(record, action="rerun source snapshot")
         terminal.show_screening_result(

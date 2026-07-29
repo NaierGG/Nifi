@@ -5,6 +5,9 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.pip-audit-cache/
+.nox/
+.tox/
 .coverage
 coverage.xml
 htmlcov/
@@ -16,6 +19,8 @@ dist/
 *.whl
 *.spec.tmp
 .phase10-artifacts/
+artifacts/
+.artifacts/
 
 # Virtual environments and local configuration
 .venv/

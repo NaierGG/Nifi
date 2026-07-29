@@ -12,7 +12,7 @@ from stock_screener.application.context import SessionState
 from stock_screener.application.filters import FilterService
 from stock_screener.application.strategies import StrategyService
 from stock_screener.domain.credentials import SecretValue
-from stock_screener.domain.errors import ProviderCapabilityError
+from stock_screener.domain.errors import ProviderCapabilityError, ScreeningDeadlineError
 from stock_screener.domain.market_data import (
     HistoricalPriceBar,
     HistoricalPriceSeries,
@@ -282,7 +282,7 @@ class TrackingDemoProvider(DemoProvider):
         return super().fetch_records(request, credential)
 
 
-def test_cheap_market_filters_reduce_expensive_symbol_fetches() -> None:
+def test_run_scoped_memo_reuses_complete_cheap_records_for_enrichment() -> None:
     metrics = create_metric_registry()
     service = FilterService(metrics)
     state = service.add(SessionState(), ("price", ">=", "30")).state
@@ -302,12 +302,44 @@ def test_cheap_market_filters_reduce_expensive_symbol_fetches() -> None:
         provider, None, provider.capabilities(), request, strategy, run_id=RUN_ID
     )
 
-    assert len(provider.fetch_requests) == 2
+    assert len(provider.fetch_requests) == 1
     assert len(provider.fetch_requests[0].symbols) == 9
     assert provider.fetch_requests[0].required_metrics == frozenset({"price"})
-    assert set(provider.fetch_requests[1].symbols) == {"GROW", "ORDN", "VALU"}
-    assert provider.fetch_requests[1].required_metrics == frozenset({"roe"})
     assert tuple(item.stock.identity.symbol for item in result.matches) == ("GROW", "ORDN", "VALU")
+
+
+def test_total_run_budget_stops_before_data_acquisition() -> None:
+    state, strategy = _state_for("rapid")
+    provider = TrackingDemoProvider()
+    request = ScreeningRequest(
+        request_id=REQUEST_ID,
+        requested_at=NOW,
+        provider_id="demo",
+        strategy_id=strategy.strategy_id,
+        strategy_version=strategy.version,
+        filters=state.active_filters,
+        columns=strategy.default_result_columns,
+        sort=strategy.default_sort,
+        run_budget_seconds=1,
+    )
+    times = iter((0.0, 1.0))
+
+    with pytest.raises(ScreeningDeadlineError) as raised:
+        ScreeningEngine(
+            create_metric_registry(),
+            monotonic_clock=lambda: next(times),
+        ).run(
+            provider,
+            None,
+            provider.capabilities(),
+            request,
+            strategy,
+            run_id=RUN_ID,
+        )
+
+    assert raised.value.code == "E_RUN_DEADLINE"
+    assert raised.value.context == {"stage": "preflight"}
+    assert provider.fetch_requests == []
 
 
 class NarrowProvider(TrackingDemoProvider):

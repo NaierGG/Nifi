@@ -179,6 +179,7 @@ class ScreeningRequest(BaseModel):
     sort: tuple[StrategySort, ...] = ()
     columns: tuple[str, ...] = ()
     limit: int = Field(default=100, ge=1, le=MAX_RESULT_LIMIT)
+    run_budget_seconds: int = Field(default=300, ge=1, le=3600)
 
     @field_validator("requested_at")
     @classmethod

@@ -47,17 +47,21 @@ from stock_screener.domain.providers import (
     ProviderFetchRequest,
     ProviderUniverseRequest,
     ProviderUsage,
-    ProviderUsageSource,
 )
 from stock_screener.domain.stocks import SecurityIdentity, StockRecord
 from stock_screener.providers.cache import NullNormalizedRecordCache, NullProviderResourceCache
 from stock_screener.providers.http import HttpClientSettings, ProviderHttpClient
-from stock_screener.providers.massive.mapping import (
-    map_history,
-    map_record,
-    map_statement,
-    map_ticker,
+from stock_screener.providers.massive.auth import require_credential
+from stock_screener.providers.massive.capabilities import (
+    credential_required_capabilities,
+    fixed_limitations,
+    subscription_limitation,
 )
+from stock_screener.providers.massive.fetch import cache_version, has_failure
+from stock_screener.providers.massive.mapping_financials import map_statement
+from stock_screener.providers.massive.mapping_history import map_history
+from stock_screener.providers.massive.mapping_identity import map_ticker
+from stock_screener.providers.massive.mapping_market import map_record
 from stock_screener.providers.massive.models import (
     MassiveAggregateBarDto,
     MassiveBalanceSheetDto,
@@ -67,6 +71,8 @@ from stock_screener.providers.massive.models import (
     MassiveSnapshotDto,
     MassiveTickerDto,
 )
+from stock_screener.providers.massive.universe import parse_offset
+from stock_screener.providers.massive.usage import unavailable_usage
 from stock_screener.utilities.clock import Clock, SystemClock
 
 MASSIVE_BASE_URL = "https://api.massive.com/"
@@ -202,12 +208,15 @@ class MassiveProvider:
             universes=(UNIVERSE_ID,),
             maximum_history_years=None,
             reports_usage=False,
-            limitations=self._fixed_limitations(),
+            limitations=fixed_limitations(UNSUPPORTED_METRICS),
         )
 
     def discover_capabilities(self, credential: SecretValue | None) -> ProviderCapabilities:
         if credential is None:
-            return self._credential_required_capabilities()
+            return credential_required_capabilities(
+                ADAPTER_SCHEMA_VERSION,
+                fixed_limitations(UNSUPPORTED_METRICS),
+            )
 
         try:
             ticker_rows = self._get_many(
@@ -292,8 +301,7 @@ class MassiveProvider:
                     raise ProviderMalformedResponseError
             except ProviderAuthenticationError:
                 limitations.extend(
-                    self._subscription_limitation(feature, probe_metrics)
-                    for feature in probe_features
+                    subscription_limitation(feature, probe_metrics) for feature in probe_features
                 )
             except ProviderRateLimitError:
                 limitations.append(
@@ -326,7 +334,7 @@ class MassiveProvider:
 
         if successful_statement_probes != 2:
             metrics.difference_update(INCOME_METRICS | CASH_FLOW_METRICS)
-        limitations.extend(self._fixed_limitations())
+        limitations.extend(fixed_limitations(UNSUPPORTED_METRICS))
         return ProviderCapabilities(
             provider_id="massive",
             capability_version=ADAPTER_SCHEMA_VERSION,
@@ -343,10 +351,10 @@ class MassiveProvider:
         request: ProviderUniverseRequest,
         credential: SecretValue | None,
     ) -> ProviderUniversePage:
-        active_credential = self._require_credential(credential)
+        active_credential = require_credential(credential)
         if request.universe_id not in {None, UNIVERSE_ID}:
             raise ProviderRequestError
-        offset = self._parse_offset(request.cursor)
+        offset = parse_offset(request.cursor)
         securities = self._load_universe(active_credential, refresh=request.refresh)
         page = securities[offset : offset + request.limit]
         next_offset = offset + len(page)
@@ -376,20 +384,22 @@ class MassiveProvider:
         request: ProviderFetchRequest,
         credential: SecretValue | None,
     ) -> ProviderFetchResult:
-        active_credential = self._require_credential(credential)
+        active_credential = require_credential(credential)
         observed_at = self._clock.now()
-        cache_version = self._cache_version(request)
+        plan_cache_version = cache_version(request, ADAPTER_SCHEMA_VERSION)
         outcomes: dict[str, _SymbolOutcome] = {}
         outstanding: list[str] = []
         for symbol in request.symbols:
-            record = None if request.refresh else self._cache.get("massive", symbol, cache_version)
+            record = (
+                None if request.refresh else self._cache.get("massive", symbol, plan_cache_version)
+            )
             statements = (
-                self._resource_cache.get_statements("massive", symbol, cache_version)
+                self._resource_cache.get_statements("massive", symbol, plan_cache_version)
                 if request.include_statements and not request.refresh
                 else ()
             )
             history = (
-                self._resource_cache.get_history("massive", symbol, cache_version)
+                self._resource_cache.get_history("massive", symbol, plan_cache_version)
                 if request.include_history and not request.refresh
                 else None
             )
@@ -498,24 +508,24 @@ class MassiveProvider:
             if symbol not in outstanding:
                 continue
             if outcome.record is not None:
-                self._cache.put("massive", symbol, cache_version, outcome.record)
+                self._cache.put("massive", symbol, plan_cache_version, outcome.record)
             if request.include_statements and outcome.statements:
                 self._resource_cache.put_statements(
                     "massive",
                     symbol,
-                    cache_version,
+                    plan_cache_version,
                     outcome.statements,
                 )
             if request.include_history and outcome.history is not None:
                 self._resource_cache.put_history(
                     "massive",
                     symbol,
-                    cache_version,
+                    plan_cache_version,
                     outcome.history,
                 )
         status = (
             ProviderFetchStatus.COMPLETE
-            if len(completed) == len(request.symbols) and not self._has_failure(diagnostics)
+            if len(completed) == len(request.symbols) and not has_failure(diagnostics)
             else ProviderFetchStatus.PARTIAL
             if completed
             else ProviderFetchStatus.FAILED
@@ -562,14 +572,7 @@ class MassiveProvider:
 
     def usage(self, credential: SecretValue | None) -> ProviderUsage:
         del credential
-        return ProviderUsage(
-            provider_id="massive",
-            limit=None,
-            remaining=None,
-            reset_at=None,
-            retrieved_at=self._clock.now(),
-            source=ProviderUsageSource.UNAVAILABLE,
-        )
+        return unavailable_usage(self._clock.now())
 
     def close(self) -> None:
         self._http.close()
@@ -967,24 +970,6 @@ class MassiveProvider:
         return values[0]
 
     @staticmethod
-    def _parse_offset(cursor: str | None) -> int:
-        if cursor is None:
-            return 0
-        try:
-            offset = int(cursor)
-        except ValueError:
-            raise ProviderRequestError from None
-        if offset < 0 or str(offset) != cursor:
-            raise ProviderRequestError
-        return offset
-
-    @staticmethod
-    def _require_credential(credential: SecretValue | None) -> SecretValue:
-        if credential is None:
-            raise ProviderAuthenticationError
-        return credential
-
-    @staticmethod
     def _group_diagnostics(
         grouped: dict[str, list[ProviderDiagnostic]],
         diagnostics: tuple[ProviderDiagnostic, ...],
@@ -1035,90 +1020,6 @@ class MassiveProvider:
                     symbol=symbol,
                 ),
             ),
-        )
-
-    @staticmethod
-    def _has_failure(diagnostics: tuple[ProviderDiagnostic, ...]) -> bool:
-        return any(
-            diagnostic.code
-            not in {
-                ProviderDiagnosticCode.CACHE_HIT,
-                ProviderDiagnosticCode.UNIVERSE_LIMITATION,
-            }
-            for diagnostic in diagnostics
-        )
-
-    @staticmethod
-    def _subscription_limitation(
-        feature: ProviderFeature,
-        metrics: frozenset[str],
-    ) -> ProviderCapabilityLimitation:
-        return ProviderCapabilityLimitation(
-            feature=feature,
-            reason=CapabilityLimitationReason.SUBSCRIPTION,
-            metrics=tuple(sorted(metrics)),
-            message="The current Massive account does not include this capability.",
-        )
-
-    @staticmethod
-    def _fixed_limitations() -> tuple[ProviderCapabilityLimitation, ...]:
-        return (
-            ProviderCapabilityLimitation(
-                feature=ProviderFeature.SECURITY_UNIVERSE,
-                reason=CapabilityLimitationReason.UNVERIFIED,
-                message=(
-                    "Nifi intentionally uses the active U.S. common-stock reference universe, "
-                    "bounded at 10,000 securities."
-                ),
-            ),
-            ProviderCapabilityLimitation(
-                feature=ProviderFeature.FUNDAMENTAL_RATIOS,
-                reason=CapabilityLimitationReason.UNVERIFIED,
-                metrics=tuple(sorted(UNSUPPORTED_METRICS)),
-                message=(
-                    "Unsupported canonical metrics remain missing; provider ratios are mapped "
-                    "only from documented fields."
-                ),
-            ),
-            ProviderCapabilityLimitation(
-                feature=ProviderFeature.USAGE_RATE_LIMITS,
-                reason=CapabilityLimitationReason.NOT_EXPOSED,
-                message="Usage and quota details remain available in the provider dashboard.",
-            ),
-        )
-
-    @classmethod
-    def _credential_required_capabilities(cls) -> ProviderCapabilities:
-        return ProviderCapabilities(
-            provider_id="massive",
-            capability_version=ADAPTER_SCHEMA_VERSION,
-            features=frozenset(),
-            supported_metrics=frozenset(),
-            universes=(),
-            reports_usage=False,
-            limitations=(
-                ProviderCapabilityLimitation(
-                    feature=ProviderFeature.SECURITY_UNIVERSE,
-                    reason=CapabilityLimitationReason.CREDENTIAL_REQUIRED,
-                    message="Set a Massive API key before probing account capabilities.",
-                ),
-                *cls._fixed_limitations(),
-            ),
-        )
-
-    @staticmethod
-    def _cache_version(request: ProviderFetchRequest) -> str:
-        metrics = ",".join(sorted(request.required_metrics))
-        history = (
-            f"{request.history_from.isoformat()}:{request.history_to.isoformat()}"
-            if request.include_history
-            and request.history_from is not None
-            and request.history_to is not None
-            else "none"
-        )
-        return (
-            f"{ADAPTER_SCHEMA_VERSION}|metrics={metrics}|"
-            f"statements={request.include_statements}|history={history}"
         )
 
 

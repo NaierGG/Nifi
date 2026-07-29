@@ -3,7 +3,7 @@
 ## 1. Document status
 
 - Phase: 0 — product specification and architecture
-- Status: approved product baseline; Guided UX Core and Nifi 1.3 multi-provider update are complete
+- Status: approved product baseline; Nifi 1.4 engineering stabilization is complete
 - Product type: interactive, read-only stock screening terminal application
 - Primary platforms: Windows 10 and Windows 11, in both Command Prompt and PowerShell
 - Supported runtime: CPython 3.12.x, 64-bit
@@ -13,9 +13,10 @@
   CSV/JSON exports, Phase 9 security/reliability controls, standard Python packaging, and an
   optional maintainable PyInstaller one-folder build, and a registry-backed Guided UX layer with
   persisted non-secret preferences, account-aware Demo recovery, canonical three-route FMP
-  universe discovery, and an account-aware Massive U.S. common-stock adapter. Retention controls,
-  production signing/updates, legal approval, and final provider licensing policy remain later
-  work.
+  universe discovery, an account-aware Massive U.S. common-stock adapter, Guided Custom-filter
+  editing, English-default localization with Korean fallback coverage, run-scoped normalized
+  fetch reuse, and a bounded total run budget. Retention controls, production signing/updates,
+  legal approval, and final provider licensing policy remain later work.
 
 ## 2. Product objective
 
@@ -39,6 +40,7 @@ First-run flow:
    input, validate it, and inspect account capabilities before any strategy can be selected; Demo
    requires neither a key nor network.
 7. Choose an account-supported strategy goal, review its existing defaults, then run or finish.
+   Custom uses a numbered registry-derived editor so Guided users need not type metric identifiers.
 8. Inspect compact result pages and a selected ticker's focused detail, return Home, or enter the
    Advanced command prompt.
 9. Advanced users may select strategies with `/scan`, manage filters, and execute `/run`.
@@ -90,6 +92,9 @@ The exact canonical names and units are in `DATA_DICTIONARY.md`.
 - The expression model reserves composite nodes for future nested AND/OR/NOT groups, but the MVP parser rejects group syntax.
 - Keyboard interrupt cancels the current operation when safe; at the idle prompt it asks for exit confirmation or returns to the prompt according to settings.
 - End-of-file exits cleanly.
+- Every run has a bounded total budget (300 seconds by default, overridable from 1 through 3,600
+  seconds). Deadline expiry preserves the previous immutable result and reports a sanitized
+  cancellation-style error.
 
 ### 5.2 Results and explanations
 
@@ -131,7 +136,9 @@ The exact canonical names and units are in `DATA_DICTIONARY.md`.
 
 - Determinism: the same normalized snapshot, strategy version, filter set, and settings produce the same ordered results.
 - Security: follow `SECURITY_MODEL.md`; default logs contain no raw provider payloads or secrets.
-- Resilience: retry only safe idempotent reads, respect rate-limit signals, retain partial-provider errors without silently treating them as no matches, and make cancellation safe.
+- Resilience: retry only safe idempotent reads, respect rate-limit signals, retain partial-provider
+  errors without silently treating them as no matches, reuse normalized fetches within one run,
+  and make cancellation/deadline expiry safe.
 - Performance target: after required data is available locally, filter and rank 10,000 instruments in under 2 seconds on a typical four-core Windows workstation. Network time is reported separately and excluded.
 - Accessibility: do not rely on color alone; support `NO_COLOR`; keep a plain-text rendering mode; work with standard Windows terminal widths.
 - Observability: structured application events with correlation/run IDs, provider request timing, cache statistics, retry counts, and redacted error context.
@@ -188,8 +195,12 @@ The exact canonical names and units are in `DATA_DICTIONARY.md`.
   at narrow widths.
 - Preferences are immutable values stored separately from Terms and secrets with bounded validated
   JSON, atomic replacement, corruption recovery, and best-effort owner permissions.
-- `/settings` changes only interaction mode, page size, exit confirmation, number formatting, and
-  next-action hints. It cannot inspect or modify credentials.
+- `/settings` changes only interaction mode, page size, exit confirmation, number formatting,
+  next-action hints, and `en|ko` language selection. It cannot inspect or modify credentials.
+- English is the complete default message catalog. The initial Korean catalog covers high-traffic
+  application navigation/help and falls back to English for uncovered strings.
+- Guided Custom screening edits flat `AND` filters through numbered registry-derived metric and
+  operator choices while reusing the same parser and immutable filter service as Advanced mode.
 - Human-friendly formatting is display-only. Canonical filter/scoring/persistence/export values and
   strategy, scoring, risk, indicator, provider-mapping, and history semantics remain unchanged.
 - Guided cancellation, interruption, or provider failure preserves the previously valid immutable

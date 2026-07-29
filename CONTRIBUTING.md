@@ -2,61 +2,73 @@
 
 ## Start with the contracts
 
-Read `AGENTS.md` and `PROJECT_STATE.md`, followed by the specification, architecture, command, data, security, and test documents. Work only within the phase explicitly authorized by the project owner.
-
-Do not add behavior from a later phase without explicit authorization. At the completed Phase 11A
-plus command-palette boundary, preserve the guided/advanced UX, implemented
-result/persistence/cache schemas, hardening controls, and packaging entry paths; do not begin
-additional providers/strategies, installer/update work, or any trading functionality without new
-authorization.
+Read `AGENTS.md` and `PROJECT_STATE.md`, then the specification, architecture, command, data,
+security, and test documents. Preserve Nifi's read-only informational boundary: no trade,
+brokerage, order-routing, simulation, or investment-advice behavior.
 
 ## Environment
 
-Use 64-bit Python 3.12 or newer on Windows and a local virtual environment:
+The supported development baseline is 64-bit CPython 3.12.x. Python 3.13 is not yet a supported CI
+target.
 
 ```powershell
 py -3.12 -m venv .venv
 .venv\Scripts\Activate.ps1
-python -m pip install -e ".[dev]"
+python -m pip install --upgrade pip
+python -m pip install -e ".[dev,standalone,release]" -c requirements\constraints-py312.txt
 ```
 
-Do not commit `.env`, credentials, local databases, logs, exports, virtual environments, or provider payloads. `.env.example` documents only non-secret variable names; the application does not load secrets from it.
+`pyproject.toml` remains authoritative. Regenerate the reviewed CPython 3.12 resolution after an
+intentional dependency change:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\lock_dependencies.ps1 -Python python
+```
+
+Never commit credentials, `.env`, local databases, logs, exports, virtual environments, provider
+payloads, audit caches, or generated build artifacts.
 
 ## Architecture and code style
 
 - Preserve the `src` layout and inward dependency direction.
-- Keep application state injected and replace immutable session values instead of adding mutable globals.
-- Use type hints and validated Pydantic models at configuration and command boundaries.
-- Resolve filter fields through the authoritative metric registry; never add provider-specific field names to domain or screening code.
-- Preserve explicit missing observations and canonical ratio/financial units; never coerce missing data to zero.
-- Keep provider registration explicit, provider DTO fields inside adapters, credentials behind the credential-store port, and HTTP tests transport-injected with no live network.
-- Keep user-safe structured errors separate from tracebacks and infrastructure exceptions.
-- Treat terminal input and future provider data as untrusted.
-- Add behavior only to a package that owns that responsibility; avoid circular imports and import-time registration.
-- Keep result snapshots immutable, mark loaded history as not refreshed, and keep filesystem/
-  SQLite operations behind injected ports/adapters.
+- Replace immutable session values; do not add mutable globals or service locators.
+- Keep provider DTOs, authentication, endpoints, and field names inside their adapter packages.
+- Use the canonical metric registry and explicit missing observations; never coerce missing data
+  to zero.
+- Keep credentials behind the credential-store port and network tests behind injected transports.
+- Treat terminal/provider text as untrusted and preserve central redaction.
+- Keep result/history snapshots immutable and historical results explicitly not refreshed.
+
+## Commit and pull-request convention
+
+Use Conventional Commits: `feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `ci:`, `build:`, or
+`chore:`. Mark an incompatible change as `type(scope)!: summary` and add a `BREAKING CHANGE:`
+footer. A pull request must explain architecture and security impact, include exact test evidence
+and Windows notes, and confirm that it adds no trading or brokerage behavior.
 
 ## Required checks
 
-Run these from the repository root before submitting a change:
+Format before running the full Windows CI-equivalent gate:
 
 ```powershell
 python -m ruff format .
-python -m ruff check .
-python -m mypy src tests
-python -m pytest
-python -m bandit -q -r src -f txt
-python -m detect_secrets scan --all-files --exclude-files '(^|[\\/])(\.venv|\.git|\.mypy_cache|\.pytest_cache|\.ruff_cache)([\\/]|$)' .
-python -m pip_audit --local --cache-dir .pytest_cache\pip-audit --progress-spinner off
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\verify.ps1 -Python python
 ```
 
-Optional standalone verification is isolated from runtime dependencies:
+The script runs Ruff formatting/lint, strict mypy, branch-aware pytest with `ResourceWarning` as an
+error, Bandit, detect-secrets with cache/build exclusions, pip-audit under UTF-8 mode, pip check,
+and deterministic version/demo smoke tests. To inspect individual commands, read
+`scripts/verify.ps1`; do not maintain a divergent command list here.
+
+Optional packaging verification:
 
 ```powershell
-python -m pip install -e ".[standalone]"
+python -m build
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build_windows.ps1 -Python python
 ```
 
-Do not commit `build/`, `dist/`, wheels, virtual environments, or generated executable bundles.
+The standalone command publishes an ignored, unsigned archive under `artifacts/windows/`. It does
+not create a signed or supported installer.
 
-Update tests and user-facing documentation with behavior changes. Update `PROJECT_STATE.md` only with verified results and do not mark a later phase started without authorization.
+Update tests and user-facing contracts with behavior changes. Update `PROJECT_STATE.md` only with
+commands actually executed and results actually observed.

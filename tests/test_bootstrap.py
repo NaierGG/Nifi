@@ -50,7 +50,7 @@ def test_demo_context_uses_non_persistent_store(
     context = create_application_context(console=console, demo_mode=True)
 
     assert context.settings.application_name == "Nifi"
-    assert context.settings.version == "1.3.0"
+    assert context.settings.version == "1.4.0"
     assert context.terms.version == "2026-07-28"
     assert context.terms.body.startswith("NIFI TERMS OF USE")
     assert isinstance(context.consent_store, MemoryConsentStore)

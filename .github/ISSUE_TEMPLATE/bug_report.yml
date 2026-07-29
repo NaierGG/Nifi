@@ -1,0 +1,55 @@
+name: Bug report
+description: Report a reproducible Nifi defect without secrets or licensed provider data.
+title: "fix: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Never include API keys, authorization headers, raw provider payloads, private research,
+        usernames, or sensitive local paths.
+  - type: input
+    id: version
+    attributes:
+      label: Nifi version
+      placeholder: Output of nifi --version
+    validations:
+      required: true
+  - type: dropdown
+    id: shell
+    attributes:
+      label: Shell
+      options:
+        - Windows PowerShell 5.1
+        - PowerShell 7
+        - Command Prompt
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Reproduction
+      description: Use Demo or synthetic/mock data whenever possible.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Safety confirmation
+      options:
+        - label: I removed all credentials and sensitive provider/account data.
+          required: true
+

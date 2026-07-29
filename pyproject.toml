@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=75"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,12 +7,13 @@ name = "stock-screener-cli"
 dynamic = ["version"]
 description = "Nifi, a read-only interactive stock screener for Windows."
 readme = "README.md"
-requires-python = ">=3.12"
-license = { text = "Proprietary" }
+requires-python = ">=3.12,<3.13"
+license = "LicenseRef-License-Pending"
+license-files = ["LICENSE_PENDING.md"]
 authors = [{ name = "Nifi Contributors" }]
 keywords = ["stocks", "screener", "cli", "windows"]
 classifiers = [
-  "Development Status :: 2 - Pre-Alpha",
+  "Development Status :: 3 - Alpha",
   "Environment :: Console",
   "Operating System :: Microsoft :: Windows",
   "Programming Language :: Python :: 3",
@@ -37,9 +38,15 @@ dev = [
   "pytest>=8.3,<10",
   "pytest-cov>=6,<8",
   "ruff>=0.8,<1",
+  "build>=1.2,<2",
+  "pip-tools>=7.5,<8",
 ]
 standalone = [
   "pyinstaller>=6.11,<7",
+]
+release = [
+  "build>=1.2,<2",
+  "cyclonedx-bom>=7,<8",
 ]
 
 [project.scripts]

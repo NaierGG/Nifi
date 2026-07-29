@@ -44,6 +44,7 @@ class ApplicationSettings(BaseModel):
     cache_directory: Path
     configuration_directory: Path
     log_directory: Path
+    run_budget_seconds: int = Field(default=300, ge=1, le=3600)
 
 
 class SessionState(BaseModel):

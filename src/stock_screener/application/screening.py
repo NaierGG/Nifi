@@ -42,6 +42,7 @@ class ScreeningService:
         sanitizer: ResultSanitizer,
         *,
         uuid_factory: Callable[[], UUID] = uuid4,
+        default_run_budget_seconds: int = 300,
     ) -> None:
         self._providers = providers
         self._strategies = strategies
@@ -50,6 +51,7 @@ class ScreeningService:
         self._history = history
         self._sanitizer = sanitizer
         self._uuid_factory = uuid_factory
+        self._default_run_budget_seconds = default_run_budget_seconds
 
     def run(
         self,
@@ -60,6 +62,7 @@ class ScreeningService:
         missing_data_policy: MissingDataPolicy,
         allow_stale: bool,
         refresh: bool = False,
+        run_budget_seconds: int | None = None,
     ) -> ScreeningRun:
         if state.active_strategy_id is None or state.active_strategy_version is None:
             raise StrategyNotSelectedError
@@ -90,6 +93,11 @@ class ScreeningService:
             sort=state.active_sort or definition.default_sort,
             columns=state.active_columns or definition.default_result_columns,
             limit=limit,
+            run_budget_seconds=(
+                run_budget_seconds
+                if run_budget_seconds is not None
+                else self._default_run_budget_seconds
+            ),
         )
         result = self._engine.run(
             prepared.provider,

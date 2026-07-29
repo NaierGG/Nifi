@@ -26,7 +26,7 @@ investment, legal, tax, or financial advice.
 
 ## Requirements
 
-- 64-bit CPython 3.12 or newer;
+- 64-bit CPython 3.12.x (3.13 is not yet in the supported CI matrix);
 - Windows 10 or Windows 11;
 - Command Prompt, Windows PowerShell, or PowerShell.
 
@@ -110,7 +110,7 @@ the terminal width.
 
 ```text
 +----------------------------- Nifi ------------------------------+
-| Nifi 1.3.0                                                      |
+| Nifi 1.4.0                                                      |
 | Read-only informational software. Market data only; no trading. |
 +-----------------------------------------------------------------+
 
@@ -240,7 +240,7 @@ secret prompt. If the enhanced reader cannot initialize, Nifi falls back to the 
 | `/filter reset` | Remove all session predicates without reusing IDs. |
 | `/filters` | Show active normalized filters. |
 | `/fields [category-or-field]` | List fields or inspect types, units, aliases, and operators. |
-| `/run [--universe <id>] [--limit <n>] [--missing <mode>] [--allow-stale] [--refresh]` | Execute the staged local screen. |
+| `/run [--universe <id>] [--limit <n>] [--missing <mode>] [--allow-stale] [--refresh] [--timeout <seconds>]` | Execute the staged local screen with a bounded total run budget. |
 | `/results`, `/next`, `/previous` | View the current result pages. |
 | `/detail <ticker> [market\|valuation\|financials\|technical\|risks]` | Show canonical match details and provenance. |
 | `/sort <field> <asc\|desc>` | Change the deterministic result view order. |
@@ -249,13 +249,15 @@ secret prompt. If the enhanced reader cannot initialize, Nifi falls back to the 
 | `/history [show\|rerun\|results\|delete <id>]` | Inspect or reuse immutable run history. |
 | `/save <csv\|json> [safe-name]` | Atomically export the active result to the fixed per-user export directory. |
 | `/cache <status\|clear [category]>` | Inspect or clear normalized provider cache entries. |
-| `/settings [get\|set\|reset ...]` | View or change guided mode, page size, exit confirmation, number format, and hints. |
+| `/settings [get\|set\|reset ...]` | View or change guided mode, page size, exit confirmation, number format, hints, and language. |
 | `/clear` | Clear the terminal without deleting state. |
 | `/exit [--yes]` | Close providers/stores/logs and exit safely. |
 
 `/settings` accepts only `interaction_mode`, `page_size` (5 through 100), `confirm_exit`,
-`number_format`, and `show_next_actions`. Boolean-like values are `yes` or `no`. Resetting all
-settings requires confirmation unless `/settings reset all --yes` is used.
+`number_format`, `show_next_actions`, and `language` (`en|ko`). Boolean-like values are `yes` or
+`no`. Resetting all settings requires confirmation unless `/settings reset all --yes` is used.
+English remains the complete default catalog. Korean currently covers high-traffic Guided
+navigation and command descriptions and falls back to English for untranslated strings.
 
 ## Guided and advanced use
 
@@ -265,6 +267,11 @@ commands. It uses a persistent numbered Home and a three-step workflow: data sou
 goal, then condition review/run. A scan-start card appears before provider work; post-run menus use
 compact result cards, numbered ticker selection, and next/previous page controls. Cancelling,
 interrupting, or failing setup preserves the prior session state.
+
+Choosing Custom in Guided mode opens a numbered filter editor. The user chooses a metric and valid
+operator from registry-derived menus, enters only the value, and can add, edit, remove, or reset
+conditions before continuing. It calls the same parser and immutable filter service as Advanced
+mode; no second screening or validation path exists.
 
 Numbered choices, Terms responses, confirmations, and other transient prompts use an input session
 separate from slash-command history. API keys use the separate hidden secret reader. Guided result
@@ -282,6 +289,7 @@ NIFI [fmp | growth | 5F | 18R]>
 Compact number formatting is the default. `/settings set number_format full` switches large
 display values from forms such as `$620.0M` to `$620,000,000`; it never changes domain, filter,
 score, CSV, or JSON values. `/settings set show_next_actions no` hides contextual hints.
+`/settings set language ko` selects the initial Korean application catalog.
 
 ## Strategies
 
@@ -313,12 +321,15 @@ available.
 /filter add exchange = NASDAQ
 /filter add sector != Financials
 /filters
-/run --missing exclude --limit 100
+/run --missing exclude --limit 100 --timeout 300
 ```
 
 Supported operators are `<`, `<=`, `>`, `>=`, `=`, `!=`, and `between`, subject to field type.
 Numbers accept optional `$` and `K`/`M`/`B`/`T`; percentages normalize to canonical ratios. Missing
 data is never converted to zero. Use `/fields` to discover the authoritative metric registry.
+The default run budget is 300 seconds and may be set per run from 1 through 3,600 seconds.
+Exceeding it raises a sanitized cancellation-style error and preserves the previous immutable
+result rather than publishing a misleading partial snapshot.
 
 Missing-data modes are:
 
@@ -383,38 +394,38 @@ complexity:
 ```powershell
 python -m pip install -e ".[standalone]"
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build_windows.ps1 -Python python
-dist\nifi\nifi.exe --demo
 ```
 
 The script builds from `packaging/nifi.spec`, includes the packaged Terms resource and
-keyring backends, disables UPX, and runs a version smoke test. `build/` and `dist/` are ignored and
-must not be committed. The generated executable is unsigned; release signing, installer/update
-delivery, and SmartScreen reputation remain deployment responsibilities.
+keyring backends, disables UPX, and runs version plus deterministic-demo smoke tests in an isolated
+temporary directory.
+It publishes `artifacts/windows/nifi-windows-onefolder*.zip`; `artifacts/`, `build/`, and `dist/`
+are ignored and must not be committed. The generated executable is unsigned; release signing,
+installer/update delivery, and SmartScreen reputation remain deployment responsibilities.
 
 ## Development
 
-Install all development and optional standalone tools:
+Install all development and release tools. `pyproject.toml` is authoritative; the CPython 3.12
+constraints file freezes a reviewed CI/release resolution:
 
 ```powershell
-python -m pip install -e ".[dev,standalone]"
+python -m pip install -e ".[dev,standalone,release]" -c requirements\constraints-py312.txt
 ```
 
-Run the release gates:
+Run the same release gates as Windows CI:
 
 ```powershell
-python -m ruff format --check .
-python -m ruff check .
-python -m mypy src tests
-python -m pytest -q
-python -m bandit -q -r src -f txt
-python -m detect_secrets scan --all-files --exclude-files '(^|[\\/])(\.venv|\.git|\.mypy_cache|\.pytest_cache|\.ruff_cache|build|dist)([\\/]|$)' .
-python -m pip_audit --local --cache-dir .pytest_cache\pip-audit-cache --progress-spinner off
-python -m pip check
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\verify.ps1 -Python python
 ```
 
 Tests use deterministic clocks, in-memory stores, temporary SQLite databases, HTTPX mock
 transports, minimized synthetic FMP fixtures, and synthetic Massive response shapes. Normal
 verification does not require a real key or live provider request.
+
+GitHub Actions runs a fast Ubuntu quality/security job and a full Windows CPython 3.12 validation,
+package build, entry-point smoke, and standalone-bundle job. Tag releases build wheel, source
+archive, unsigned Windows bundle, and CycloneDX SBOM as draft release artifacts. See
+`docs/RELEASE_PLAN.md`; no workflow publishes to PyPI.
 
 ## Adding a provider
 
@@ -461,12 +472,18 @@ history. New adapters remain read-only and cannot introduce trading or brokerage
 - Local indicator session counts do not synthesize missing exchange sessions; an authoritative
   exchange-calendar policy remains future work.
 - Research history/cache has no automatic retention quota or optional at-rest encryption.
-- The application has per-request network timeouts and Ctrl+C cancellation but no separate total
-  scan deadline.
+- The 300-second total run budget is checked between bounded pipeline operations. A single active
+  HTTP request remains governed by its shorter HTTPX timeout; Python cannot preempt it mid-call.
+- Normalized fetch reuse is scoped to one run. Cross-run reuse remains the responsibility of the
+  provider-aware persistent cache and its TTL/license policy.
+- The Korean catalog is an extensible initial scaffold, not a complete translation of every
+  diagnostic, provider message, or document; missing entries deliberately fall back to English.
 - Windows ACL inheritance, same-user processes, administrators, synchronized folders, clipboard
   managers, malware, and a compromised OS/keyring remain outside the application security boundary.
 - The optional standalone build is unsigned, and the packaged Terms/non-advice copy has not been
   represented as legal counsel-approved text.
+- No public software license has been approved. `LICENSE_PENDING.md` records the required
+  maintainer/legal decision and grants no distribution rights by itself.
 
 By using the application, you remain responsible for verifying provider data and for decisions
 made outside the application. The software never executes, routes, simulates, or recommends trades.
@@ -480,5 +497,6 @@ made outside the application. The software never executes, routes, simulates, or
 - `SECURITY_MODEL.md`, `SECURITY_REVIEW.md`, and `SECURITY.md`: threat model, review evidence, and
   vulnerability reporting;
 - `TEST_STRATEGY.md` and `RELEASE_CHECKLIST.md`: quality gates and historical acceptance evidence;
+- `docs/RELEASE_PLAN.md` and `docs/adr/`: release policy and current architectural decisions;
 - `CHANGELOG.md` and `AUDIT_REMEDIATION.md`: current user-visible changes and the 2026-07-27
   audit disposition.

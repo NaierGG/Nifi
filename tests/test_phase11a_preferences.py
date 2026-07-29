@@ -18,6 +18,7 @@ from stock_screener.domain.errors import (
 from stock_screener.domain.limits import MAX_PREFERENCES_JSON_CHARACTERS
 from stock_screener.domain.preferences import (
     InteractionMode,
+    Language,
     NumberFormat,
     PreferenceName,
     PreferenceRecovery,
@@ -37,6 +38,7 @@ def test_default_preferences_are_guided_and_unselected() -> None:
     assert preferences.page_size == 10
     assert preferences.confirm_exit
     assert preferences.number_format is NumberFormat.COMPACT
+    assert preferences.language is Language.ENGLISH
     assert preferences.show_next_actions
     assert not preferences.mode_selected
     assert all(preferences.source_for(name) is PreferenceSource.DEFAULT for name in PreferenceName)
@@ -61,6 +63,7 @@ def test_memory_preferences_persist_all_supported_values() -> None:
     preferences = service.set(preferences, "confirm_exit", "no")
     preferences = service.set(preferences, "number_format", "full")
     preferences = service.set(preferences, "show_next_actions", "no")
+    preferences = service.set(preferences, "language", "ko")
 
     loaded = repository.load()
     assert loaded.file_exists
@@ -70,7 +73,39 @@ def test_memory_preferences_persist_all_supported_values() -> None:
     assert not preferences.confirm_exit
     assert preferences.number_format is NumberFormat.FULL
     assert not preferences.show_next_actions
+    assert preferences.language is Language.KOREAN
     assert all(preferences.source_for(name) is PreferenceSource.USER for name in PreferenceName)
+
+
+def test_v1_preferences_migrate_to_v2_with_english_default(tmp_path: Path) -> None:
+    path = tmp_path / "preferences.json"
+    path.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "interaction_mode": "advanced",
+                "page_size": 20,
+                "confirm_exit": False,
+                "number_format": "full",
+                "show_next_actions": False,
+                "user_overrides": [
+                    "interaction_mode",
+                    "page_size",
+                    "confirm_exit",
+                    "number_format",
+                    "show_next_actions",
+                ],
+                "mode_selected": True,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    loaded = FilePreferenceRepository(path).load()
+
+    assert loaded.preferences.schema_version == 2
+    assert loaded.preferences.language is Language.ENGLISH
+    assert loaded.preferences.page_size == 20
 
 
 @pytest.mark.parametrize(

@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUTF8: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+jobs:
+  quality:
+    name: Linux quality and security
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements/constraints-py312.txt
+      - name: Install
+        run: python -m pip install -e ".[dev]" -c requirements/constraints-py312.txt
+      - name: Ruff format
+        run: python -m ruff format --check .
+      - name: Ruff lint
+        run: python -m ruff check .
+      - name: Type check
+        run: python -m mypy src tests
+      - name: Tests with resource warnings
+        run: python -W error::ResourceWarning -m pytest -q
+      - name: Bandit
+        run: python -m bandit -q -r src -f txt
+      - name: Secret scan
+        run: >-
+          python -m detect_secrets scan --all-files
+          --exclude-files '(^|[\\/])(\.venv|\.git|\.mypy_cache|\.pytest_cache|\.ruff_cache|\.pip-audit-cache|dist|build|artifacts)([\\/]|$)' .
+      - name: Dependency audit
+        run: python -m pip_audit --local --cache-dir .pytest_cache/pip-audit-cache --progress-spinner off
+      - name: Dependency consistency
+        run: python -m pip check
+      - name: Module smoke
+        run: |
+          python -m stock_screener --version
+          python -m stock_screener --demo
+
+  windows:
+    name: Windows 3.12 full validation and package smoke
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements/constraints-py312.txt
+      - name: Install
+        run: python -m pip install -e ".[dev,standalone]" -c requirements/constraints-py312.txt
+      - name: Full Windows gate
+        shell: pwsh
+        run: ./scripts/verify.ps1 -Python python
+      - name: Build wheel and sdist
+        run: python -m build
+      - name: Build standalone
+        shell: pwsh
+        run: ./scripts/build_windows.ps1 -Python python
+      - name: Installed entry-point smoke
+        shell: pwsh
+        run: |
+          nifi --version
+          stockscreener --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nifi-windows-builds
+          path: |
+            dist/*
+            artifacts/windows/*
+          if-no-files-found: error

@@ -126,12 +126,22 @@ def test_scan_and_run_command_forms_produce_typed_options() -> None:
         "/run --refresh --refresh",
         "/run --limit",
         "/run --limit many",
+        "/run --timeout 0",
+        "/run --timeout 3601",
+        "/run --timeout many",
         "/run --unknown value",
     ],
 )
 def test_scan_and_run_reject_malformed_options(command: str) -> None:
     with pytest.raises(CommandParseError):
         create_command_registry().dispatch(parse_command(command))
+
+
+def test_run_accepts_a_bounded_total_timeout() -> None:
+    outcome = create_command_registry().dispatch(parse_command("/run --timeout 45"))
+
+    assert outcome.action is CommandAction.RUN_SCREEN
+    assert outcome.run_budget_seconds == 45
 
 
 def test_registry_dispatches_filter_and_field_commands() -> None:

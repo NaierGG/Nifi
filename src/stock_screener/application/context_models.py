@@ -108,6 +108,7 @@ class CommandOutcome(BaseModel):
     missing_data_policy: MissingDataPolicy | None = None
     allow_stale: bool | None = None
     refresh: bool = False
+    run_budget_seconds: int | None = Field(default=None, ge=1, le=3600)
     result_field: str | None = None
     sort_direction: str | None = None
     detail_ticker: str | None = None

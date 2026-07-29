@@ -24,7 +24,6 @@ from stock_screener.domain.errors import (
     ProviderRateLimitError,
     ProviderRequestError,
 )
-from stock_screener.domain.filters import FilterOperator
 from stock_screener.domain.limits import MAX_PROVIDER_JSON_ITEMS, MAX_PROVIDER_RESPONSE_BYTES
 from stock_screener.domain.market_data import (
     FinancialStatementSnapshot,
@@ -47,16 +46,20 @@ from stock_screener.domain.providers import (
     ProviderFetchRequest,
     ProviderUniverseRequest,
     ProviderUsage,
-    ProviderUsageSource,
 )
 from stock_screener.domain.stocks import SecurityIdentity, StockRecord
 from stock_screener.providers.cache import NullNormalizedRecordCache, NullProviderResourceCache
-from stock_screener.providers.fmp.mapping import (
-    map_history,
-    map_listed_stock,
-    map_record,
-    map_statement,
+from stock_screener.providers.fmp.auth import require_credential
+from stock_screener.providers.fmp.capabilities import (
+    credential_required_capabilities,
+    fixed_limitations,
+    subscription_limitation,
 )
+from stock_screener.providers.fmp.fetch import cache_version, has_failure
+from stock_screener.providers.fmp.mapping_financials import map_statement
+from stock_screener.providers.fmp.mapping_history import map_history
+from stock_screener.providers.fmp.mapping_identity import map_listed_stock
+from stock_screener.providers.fmp.mapping_market import map_record
 from stock_screener.providers.fmp.models import (
     FmpBalanceSheetDto,
     FmpCashFlowStatementDto,
@@ -68,6 +71,12 @@ from stock_screener.providers.fmp.models import (
     FmpQuoteDto,
     FmpRatiosTtmDto,
 )
+from stock_screener.providers.fmp.universe import (
+    parse_cursor,
+    screener_params,
+    universe_limitation,
+)
+from stock_screener.providers.fmp.usage import unavailable_usage
 from stock_screener.providers.http import HttpClientSettings, ProviderHttpClient
 from stock_screener.utilities.clock import Clock, SystemClock
 
@@ -304,7 +313,10 @@ class FmpProvider:
 
     def discover_capabilities(self, credential: SecretValue | None) -> ProviderCapabilities:
         if credential is None:
-            return self._credential_required_capabilities()
+            return credential_required_capabilities(
+                ADAPTER_SCHEMA_VERSION,
+                fixed_limitations(RATIO_METRICS, KEY_METRICS, UNSUPPORTED_METRICS),
+            )
 
         probes: tuple[tuple[ProviderFeature, str, dict[str, str], frozenset[str]], ...] = (
             (
@@ -376,7 +388,7 @@ class FmpProvider:
             except ProviderAuthenticationError:
                 if not profile_validated:
                     raise
-                limitations.append(self._subscription_limitation(feature, metrics))
+                limitations.append(subscription_limitation(feature, metrics))
             except ProviderRateLimitError:
                 limitations.append(
                     ProviderCapabilityLimitation(
@@ -438,7 +450,7 @@ class FmpProvider:
                 and ProviderFeature.SECURITY_UNIVERSE in available_features
             )
         ]
-        limitations.extend(self._fixed_limitations())
+        limitations.extend(fixed_limitations(RATIO_METRICS, KEY_METRICS, UNSUPPORTED_METRICS))
         return ProviderCapabilities(
             provider_id="fmp",
             capability_version=ADAPTER_SCHEMA_VERSION,
@@ -458,11 +470,11 @@ class FmpProvider:
         request: ProviderUniverseRequest,
         credential: SecretValue | None,
     ) -> ProviderUniversePage:
-        active_credential = self._require_credential(credential)
-        screener_params = self._screener_params(request)
-        if screener_params:
+        active_credential = require_credential(credential)
+        provider_prefilters = screener_params(request)
+        if provider_prefilters:
             profile_rows = self._validated_array(
-                self._request_array("company-screener", screener_params, active_credential),
+                self._request_array("company-screener", provider_prefilters, active_credential),
                 FmpProfileDto,
             )
             securities = tuple(self._profile_identity(row) for row in profile_rows)
@@ -470,10 +482,10 @@ class FmpProvider:
                 provider_id="fmp",
                 securities=securities,
                 is_complete=True,
-                diagnostics=(self._universe_limitation(),),
+                diagnostics=(universe_limitation(),),
             )
 
-        offset = self._parse_cursor(request.cursor)
+        offset = parse_cursor(request.cursor)
         listed_securities = self._listed_stock_securities(
             active_credential,
             refresh=request.refresh,
@@ -485,7 +497,7 @@ class FmpProvider:
             securities=page_rows,
             next_cursor=str(next_offset) if next_offset < len(listed_securities) else None,
             is_complete=next_offset >= len(listed_securities),
-            diagnostics=((self._universe_limitation(),) if offset == 0 else ()),
+            diagnostics=((universe_limitation(),) if offset == 0 else ()),
         )
 
     def fetch_records(
@@ -493,21 +505,21 @@ class FmpProvider:
         request: ProviderFetchRequest,
         credential: SecretValue | None,
     ) -> ProviderFetchResult:
-        active_credential = self._require_credential(credential)
+        active_credential = require_credential(credential)
         observed_at = self._clock.now()
         cached: dict[str, StockRecord] = {}
         cached_outcomes: dict[str, _SymbolOutcome] = {}
         outstanding: list[str] = []
-        cache_version = self._cache_version(request)
+        plan_cache_version = cache_version(request, ADAPTER_SCHEMA_VERSION)
         for symbol in request.symbols:
-            record = None if request.refresh else self._cache.get("fmp", symbol, cache_version)
+            record = None if request.refresh else self._cache.get("fmp", symbol, plan_cache_version)
             statements = (
-                self._resource_cache.get_statements("fmp", symbol, cache_version)
+                self._resource_cache.get_statements("fmp", symbol, plan_cache_version)
                 if request.include_statements and not request.refresh
                 else ()
             )
             history = (
-                self._resource_cache.get_history("fmp", symbol, cache_version)
+                self._resource_cache.get_history("fmp", symbol, plan_cache_version)
                 if request.include_history and not request.refresh
                 else None
             )
@@ -596,16 +608,16 @@ class FmpProvider:
             if symbol in cached:
                 continue
             if outcome.record is not None:
-                self._cache.put("fmp", symbol, cache_version, outcome.record)
+                self._cache.put("fmp", symbol, plan_cache_version, outcome.record)
             if request.include_statements and outcome.statements:
                 self._resource_cache.put_statements(
-                    "fmp", symbol, cache_version, outcome.statements
+                    "fmp", symbol, plan_cache_version, outcome.statements
                 )
             if request.include_history and outcome.history is not None:
-                self._resource_cache.put_history("fmp", symbol, cache_version, outcome.history)
+                self._resource_cache.put_history("fmp", symbol, plan_cache_version, outcome.history)
         status = (
             ProviderFetchStatus.COMPLETE
-            if len(completed) == len(request.symbols) and not self._has_failure(diagnostics)
+            if len(completed) == len(request.symbols) and not has_failure(diagnostics)
             else ProviderFetchStatus.PARTIAL
             if completed
             else ProviderFetchStatus.FAILED
@@ -644,14 +656,7 @@ class FmpProvider:
 
     def usage(self, credential: SecretValue | None) -> ProviderUsage:
         del credential
-        return ProviderUsage(
-            provider_id="fmp",
-            limit=None,
-            remaining=None,
-            reset_at=None,
-            retrieved_at=self._clock.now(),
-            source=ProviderUsageSource.UNAVAILABLE,
-        )
+        return unavailable_usage(self._clock.now())
 
     def close(self) -> None:
         self._http.close()
@@ -1177,114 +1182,6 @@ class FmpProvider:
         except (ValidationError, TypeError, ValueError):
             raise ProviderMalformedResponseError from None
 
-    def _screener_params(self, request: ProviderUniverseRequest) -> dict[str, str]:
-        parameters: dict[str, str] = {}
-        names = {
-            ("market_cap", FilterOperator.GREATER_THAN): "marketCapMoreThan",
-            ("price", FilterOperator.GREATER_THAN): "priceMoreThan",
-            ("price", FilterOperator.LESS_THAN): "priceLowerThan",
-            ("sector", FilterOperator.EQUAL): "sector",
-            ("country", FilterOperator.EQUAL): "country",
-            ("exchange", FilterOperator.EQUAL): "exchange",
-        }
-        for condition in request.filters:
-            parameter = names.get((condition.metric_name, condition.operator))
-            if parameter is not None:
-                parameters[parameter] = _plain_value(condition.operands[0])
-            if (
-                condition.metric_name == "security_type"
-                and condition.operator is FilterOperator.EQUAL
-            ):
-                normalized = str(condition.operands[0]).casefold()
-                if normalized == "etf":
-                    parameters["isEtf"] = "true"
-        if parameters:
-            parameters["limit"] = str(request.limit)
-        return parameters
-
-    def _credential_required_capabilities(self) -> ProviderCapabilities:
-        return ProviderCapabilities(
-            provider_id="fmp",
-            capability_version=ADAPTER_SCHEMA_VERSION,
-            features=frozenset(),
-            supported_metrics=frozenset(),
-            universes=(),
-            reports_usage=False,
-            limitations=(
-                ProviderCapabilityLimitation(
-                    feature=ProviderFeature.COMPANY_PROFILES,
-                    reason=CapabilityLimitationReason.CREDENTIAL_REQUIRED,
-                    message="Set an FMP API key before probing account capabilities.",
-                ),
-                *self._fixed_limitations(),
-            ),
-        )
-
-    @staticmethod
-    def _fixed_limitations() -> tuple[ProviderCapabilityLimitation, ...]:
-        return (
-            ProviderCapabilityLimitation(
-                feature=ProviderFeature.SECURITY_UNIVERSE,
-                reason=CapabilityLimitationReason.UNVERIFIED,
-                message=(
-                    "The provider-defined stock-list or company-screener universe is not a "
-                    "complete U.S. common-stock contract."
-                ),
-            ),
-            ProviderCapabilityLimitation(
-                feature=ProviderFeature.FUNDAMENTAL_RATIOS,
-                reason=CapabilityLimitationReason.UNVERIFIED,
-                metrics=tuple(sorted(RATIO_METRICS | KEY_METRICS)),
-                message=(
-                    "TTM endpoints may not expose an upstream as-of timestamp; retrieval time "
-                    "does not prove freshness."
-                ),
-            ),
-            ProviderCapabilityLimitation(
-                feature=ProviderFeature.TECHNICAL_INPUT_DATA,
-                reason=CapabilityLimitationReason.NOT_EXPOSED,
-                metrics=tuple(sorted(UNSUPPORTED_METRICS)),
-                message=(
-                    "The adapter does not fabricate derived metrics without an indicator phase."
-                ),
-            ),
-            ProviderCapabilityLimitation(
-                feature=ProviderFeature.USAGE_RATE_LIMITS,
-                reason=CapabilityLimitationReason.NOT_EXPOSED,
-                message="No current stable FMP usage endpoint is documented.",
-            ),
-        )
-
-    @staticmethod
-    def _subscription_limitation(
-        feature: ProviderFeature,
-        metrics: frozenset[str],
-    ) -> ProviderCapabilityLimitation:
-        return ProviderCapabilityLimitation(
-            feature=feature,
-            reason=CapabilityLimitationReason.SUBSCRIPTION,
-            metrics=tuple(sorted(metrics)),
-            message="The valid FMP account did not permit this endpoint.",
-        )
-
-    @staticmethod
-    def _require_credential(credential: SecretValue | None) -> SecretValue:
-        if credential is None:
-            raise ProviderAuthenticationError
-        return credential
-
-    @staticmethod
-    def _parse_cursor(cursor: str | None) -> int:
-        if cursor is None:
-            return 0
-        try:
-            parsed = int(cursor)
-        except ValueError:
-            raise ProviderMalformedResponseError from None
-        if parsed < 0:
-            raise ProviderMalformedResponseError
-        return parsed
-
     @staticmethod
     def _failure_outcome(
         symbol: str,
@@ -1302,47 +1199,6 @@ class FmpProvider:
                 ),
             ),
         )
-
-    @staticmethod
-    def _universe_limitation() -> ProviderDiagnostic:
-        return ProviderDiagnostic(
-            provider_id="fmp",
-            code=ProviderDiagnosticCode.UNIVERSE_LIMITATION,
-            message=(
-                "The FMP stock-list or active-equity company-screener fallback is "
-                "provider-defined; it is not guaranteed to be a complete U.S. common-stock "
-                "universe."
-            ),
-            capability=ProviderFeature.SECURITY_UNIVERSE.value,
-        )
-
-    @staticmethod
-    def _has_failure(diagnostics: tuple[ProviderDiagnostic, ...]) -> bool:
-        return any(item.code is not ProviderDiagnosticCode.CACHE_HIT for item in diagnostics)
-
-    @staticmethod
-    def _cache_version(request: ProviderFetchRequest) -> str:
-        metrics = ",".join(sorted(request.required_metrics))
-        history_bounds = (
-            f":from={request.history_from.isoformat()}:to={request.history_to.isoformat()}"
-            if request.include_history
-            and request.history_from is not None
-            and request.history_to is not None
-            else ""
-        )
-        return (
-            f"{ADAPTER_SCHEMA_VERSION}:{metrics}:"
-            f"statements={request.include_statements}:history={request.include_history}"
-            f"{history_bounds}"
-        )
-
-
-def _plain_value(value: Decimal | int | str | bool) -> str:
-    if isinstance(value, bool):
-        return str(value).lower()
-    if isinstance(value, Decimal):
-        return format(value, "f")
-    return str(value)
 
 
 def _reject_json_constant(value: str) -> None:

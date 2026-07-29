@@ -2,12 +2,12 @@
 
 ## Supported state
 
-The project has a verified Windows-friendly MVP (`1.3.0`) with Guided/Advanced interaction and a
+The project has a verified Windows-friendly MVP (`1.4.0`) with Guided/Advanced interaction and a
 context-aware command palette, but has not released a signed, supported production artifact.
 Implementation remains read-only: provider acquisition, local screening/analytics, result/detail
 views, secret-free presets/history, hardened atomic local exports, normalized provider caching,
-bounded untrusted inputs, and redacted rotating local diagnostics. It has no trade, brokerage,
-order, or recommendation path.
+bounded untrusted inputs, a total run budget, and redacted rotating local diagnostics. It has no
+trade, brokerage, order, or recommendation path.
 
 Standard Python and optional PyInstaller one-folder builds are verified locally. The standalone
 bundle is unsigned; signing, installer/update verification, and reproducible hash-locked releases
@@ -32,6 +32,8 @@ Never use a real provider credential in a reproduction. Use a clearly synthetic 
 - Raw authorization headers, provider payloads, signed URLs, and secret input must never be logged.
 - Presets/history/exports use explicit allow-listed schemas, and cache storage accepts only
   validated canonical models. Corrupt cache data is preserved and safely rebuilt.
+- Run-scoped fetch reuse stores canonical observations only and is discarded after the run; it
+  never stores credentials, headers, URLs, or raw provider payloads.
 - Preset/export names cannot select a directory; exports are atomic and restricted to the per-user
   application export directory.
 - Slash commands are parsed in-process and are never passed to a system shell.

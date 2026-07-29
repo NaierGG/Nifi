@@ -407,6 +407,7 @@ def test_start_zero_results_has_no_fabricated_ticker(
             "/start",
             "1",
             "7",
+            "5",
             "1",
             "1",
             "/exit",
@@ -419,6 +420,45 @@ def test_start_zero_results_has_no_fabricated_ticker(
     assert "No stocks matched the active conditions." in output
     assert "Active conditions: 1." in output
     assert "Highest-ranked:" not in output
+
+
+def test_guided_custom_editor_adds_and_edits_without_metric_identifiers(
+    console_capture: tuple[Console, StringIO],
+) -> None:
+    console, stream = console_capture
+    reader = SequenceReader(
+        (
+            "/start",
+            "1",  # Demo
+            "7",  # Custom
+            "1",  # Add
+            "2",  # Price and liquidity
+            "1",  # Price
+            "4",  # >=
+            "10",
+            "2",  # Edit
+            "1",  # F1
+            "2",  # Price and liquidity
+            "1",  # Price
+            "2",  # <=
+            "20",
+            "5",  # Continue
+            "1",  # Run
+            "3",  # Finish result review
+            "/filters",
+            "/exit",
+        )
+    )
+
+    assert shell_for(application_context(console)).run(reader) == 0
+
+    output = stream.getvalue()
+    assert "Build a Custom screen" in output
+    assert "Added F1" in output
+    assert "Updated F1" in output
+    assert "$20" in output
+    assert "F2" not in output
+    assert not reader.secret_prompts
 
 
 def test_start_missing_credential_uses_hidden_input_without_leak(

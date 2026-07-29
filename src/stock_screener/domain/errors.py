@@ -69,6 +69,23 @@ class CommandParseError(ApplicationError):
         )
 
 
+class ScreeningDeadlineError(ApplicationError):
+    """The total screening run budget expired at a safe stage boundary."""
+
+    def __init__(self, stage: str) -> None:
+        super().__init__(
+            code="E_RUN_DEADLINE",
+            category=ErrorCategory.CANCELLED,
+            message="The screen stopped after reaching its total run-time limit.",
+            suggestion=(
+                "Retry with a narrower universe or use /run --timeout <seconds> "
+                "within the allowed range."
+            ),
+            retryable=True,
+            context={"stage": stage},
+        )
+
+
 class UnknownCommandError(ApplicationError):
     """The requested slash command is not available."""
 

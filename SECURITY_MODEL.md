@@ -50,7 +50,7 @@ Raw provider data is untrusted. Symbols, company names, classifications, error t
 | Provider payload/schema corruption | Strict DTO validation, bounds/type checks, normalization errors, coverage thresholds | Semantically wrong upstream data may pass validation and is disclosed by provenance |
 | SQL injection/corruption | Parameterized queries, migrations, transactions, integrity checks; no SQL from commands | Local file tampering by same user/admin |
 | Path traversal/overwrite | Fixed per-user export directory, validated filename stem, no overwrite, same-directory exclusive publication, no provider-derived filename, Windows reserved-name checks | Same-user processes can still alter exported files after creation |
-| Denial via rate limits or huge universe | Capability planning, pagination/batch/response bounds, paced request starts, per-request timeouts/retries, row limits, cancellation | Provider outages and long bounded scans still prevent fresh results |
+| Denial via rate limits or huge universe | Capability planning, pagination/batch/response bounds, paced request starts, per-request timeouts/retries, total run budget, row limits, cancellation | Provider outages and an in-flight request can still delay fresh results until its shorter HTTP timeout |
 | Unauthorized trading | No brokerage dependency, port, command, order model, or outbound trade endpoint; architecture/security tests enforce boundary | User may independently act on information |
 | Strategy definition tampering | Immutable code definitions and exact strategy/analytics versions recorded with each run; signed distribution decision pending | Unsigned development installs can be modified locally |
 | Sensitive history exposure | Per-user app-data permissions, minimal sanitized schema, retention/clear commands | Same-user processes and copied exports can read data |
@@ -164,11 +164,16 @@ and control characters, then revalidates the canonical `ScreeningResult` schema.
 
 - Consent text is packaged and versioned. Stored acceptance is valid only when its boolean is true and its version exactly matches the packaged Terms version; any Terms content change requires a version change.
 - Phase 11A preferences are a separate fixed-path, bounded, validated JSON document containing
-  only interaction mode, page size, exit confirmation, number format, hint visibility, explicit
-  default/user sources, and the one-time mode-selection marker. It cannot contain credentials,
+  only interaction mode, page size, exit confirmation, number format, hint visibility, language,
+  explicit default/user sources, and the one-time mode-selection marker. It cannot contain credentials,
   provider state, filters, results, history, command text, or arbitrary paths. Atomic replacement,
   corrupt/oversized backup recovery, best-effort owner permissions, and in-memory demo/test
   composition apply.
+- Run-scoped fetch memoization accepts canonical provider results only and is discarded when the
+  run ends. Credentials, authentication state, URLs, request headers, and raw payloads are
+  structurally absent from its keys and values.
+- The monotonic total run budget records only its configured duration and sanitized stage name in
+  errors/diagnostics. It does not reveal query, credential, provider body, or result-row data.
 - Before consent, only Terms rendering, Yes/No input, basic accessibility rendering, and exit are available. Provider and credential services are not invoked.
 - Declining exits normally and does not store acceptance.
 - Output contains a concise informational-use notice and data timestamp/limitations. Risk warnings remain distinct from match scores.

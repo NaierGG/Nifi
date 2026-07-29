@@ -391,8 +391,10 @@ request.
 - HTTP 429 and provider quota errors are translated to `E_PROVIDER_RATE_LIMIT`; honor a clamped
   `Retry-After`, otherwise use capped deterministic exponential backoff.
 - Retry only idempotent reads for transient timeout, connection, 408, 429, and selected 5xx responses. Never retry authentication/authorization or schema errors automatically.
-- Bound attempts and per-request timeouts; support cancellation between batches and waits. A
-  separate total run deadline remains a documented residual risk rather than an implemented claim.
+- Bound attempts and per-request timeouts; support cancellation between batches and waits. Each
+  screening run also owns a monotonic `RunDeadline`, defaulting to 300 seconds and checked at
+  preflight, universe-page, fetch, filtering, technical, and scoring boundaries. Expiry raises a
+  typed sanitized cancellation error and leaves the previous immutable session result intact.
 - Cache completed batches. A resumed manual run may reuse them; it never duplicates a completed request needlessly.
 - `/usage` reports known usage and labels estimates distinctly.
 
@@ -458,7 +460,9 @@ port. Production composition uses a fixed platformdirs `preferences.json`; deter
 tests inject an in-memory repository. The JSON schema is bounded and allow-listed, atomic writes
 use same-directory replacement and best-effort owner permissions, and corrupt/oversized files are
 preserved where practical before validated defaults are returned. It stores no provider state,
-credential, research, command, or path.
+credential, research, command, or path. Schema version 2 adds only the allow-listed `language`
+preference. English is complete/default; Korean is an application-string catalog with
+deterministic English fallback.
 
 The shell supplies small validated projections rather than domain state to rendering:
 
@@ -472,7 +476,33 @@ Display compaction never mutates canonical Decimal/integer observations, filters
 or export schemas. Both interaction modes use the same prompt, session, command registry, and
 security boundaries. Contextual actions are capped at five and are preference-controlled.
 
-## 16. Architectural decision status
+## 16. Nifi 1.4 responsibility boundaries
+
+The command layer now has a compatibility facade in `commands/dispatcher.py`, immutable metadata
+in `commands/registry.py`, and command-family handlers under `commands/handlers/`. Help,
+completion, and dispatch still consume the same definitions. Shell control is separated into
+`session_controller.py`, `prompt_state.py`, `error_policy.py`, `action_handlers.py`, and the
+`shell.py` composition facade. None of these modules owns screening rules or provider DTOs.
+
+FMP and Massive retain provider-owned adapter boundaries while exposing focused authentication,
+capability, universe, fetch, usage, and concern-specific mapping entry points within each provider
+package. Compatibility mapping modules remain the canonical implementation during incremental
+decomposition; outward adapter calls use the concern entry points and no provider name leaks
+inward.
+
+`SessionMemoizingProvider` is constructed inside each `ScreeningEngine.run`. It stores only
+normalized canonical records, statements, and price histories already fetched during that run,
+never credentials, URLs, headers, or raw payloads. It satisfies later enrichment only when the
+cached canonical value covers the requested metric/resource; otherwise it delegates missing
+symbols and merges canonical results. The wrapper is discarded at run completion and does not
+replace the TTL-governed provider cache.
+
+`RunDeadline` uses an injected monotonic clock. It is checked at bounded orchestration boundaries,
+does not spawn a background timer, and cannot interrupt Python inside a synchronous HTTP call;
+HTTPX's shorter connect/read/write/pool timeouts remain the active-call bound. Deadline failure
+does not publish a misleading partial history/result snapshot.
+
+## 17. Architectural decision status
 
 - ADR-001: resolved for the MVP in Phase 10 as standard Python wheel/editable installation plus an
   optional unsigned PyInstaller one-folder developer bundle. Release signing, installer/update
@@ -484,3 +514,5 @@ security boundaries. Contextual actions are capped at five and are preference-co
 - ADR-005: Phase 8 development cache TTL defaults are recorded above; production licensing,
   cleanup scheduling, retention, and disk quotas remain unresolved.
 - ADR-006: custom score configuration scope.
+- ADR-007: Nifi 1.4 incremental command/shell/provider module decomposition.
+- ADR-008: run-scoped canonical fetch reuse and monotonic total run budget.

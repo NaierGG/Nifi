@@ -223,12 +223,13 @@ enter the normalized cache schema.
 User preferences are stored in a separate bounded UTF-8 JSON file:
 
 ```text
-schema_version: 1
+schema_version: 2
 interaction_mode: guided|advanced
 page_size: integer (5..100)
 confirm_exit: boolean
 number_format: compact|full
 show_next_actions: boolean
+language: en|ko
 user_overrides: [allow-listed preference name]
 mode_selected: boolean
 ```
@@ -239,6 +240,8 @@ Terms or identity field. The file contains no credential, provider selection, fi
 history, export path, or command text. Reads are bounded and validated; writes use same-directory
 atomic replacement and best-effort owner-only permissions. Corrupt or oversized input is preserved
 as a backup where practical and replaced with validated defaults.
+Schema 1 is read-compatible and migrates by adding `language: en`; no credential, research, or
+consent schema changes are involved.
 
 Consent record:
 

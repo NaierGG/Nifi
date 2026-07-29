@@ -94,6 +94,12 @@ preserves the prior session state (credential storage itself remains an explicit
 secure action). Errors use existing provider, credential, capability, screening, and persistence
 codes. No generated slash-command text is executed.
 
+Selecting Custom opens a numbered editor before condition review. Its categories, fields, labels,
+operators, normalization, and errors come from the authoritative metric registry and existing
+filter parser/service. Users can add, edit, remove, or reset flat `AND` conditions and must retain
+at least one valid condition before continuing. Cancelling the editor restores the complete
+pre-wizard filter state.
+
 ### `/home`
 
 Syntax:
@@ -234,17 +240,22 @@ Input: no argument, one registered category, one canonical field, or one alias. 
 Syntax:
 
 ```text
-/run [--universe <universe-id>] [--refresh] [--allow-stale] [--limit <1..10000>] [--missing <exclude|include|show>]
+/run [--universe <universe-id>] [--refresh] [--allow-stale] [--limit <1..10000>] [--missing <exclude|include|show>] [--timeout <1..3600>]
 ```
 
 Input: optional provider-supported universe, refresh intent, maximum returned rows, stale permission,
-and run-level missing-data policy. `exclude` is the default. `include` may rank an unevaluable
-candidate with warnings; `show` keeps it unranked in a review table. Explicit failures exclude.
+run-level missing-data policy, and total run budget in seconds. `exclude` is the default and the
+default budget is 300 seconds. `include` may rank an unevaluable candidate with warnings; `show`
+keeps it unranked in a review table. Explicit failures exclude.
 Output: frozen run/strategy/capability/analytics versions, score coverage, terminal status, pipeline
 and disposition counts, ranked rows, top reasons/warnings, and sanitized diagnostics. A completed
 or partial run writes a sanitized history record and immutable result snapshot. Errors:
 provider/credential/strategy missing; invalid options; unsupported capability/metric;
-provider/auth/rate-limit/data/persistence errors. Preflight precedes universe acquisition.
+provider/auth/rate-limit/data/persistence errors. Preflight precedes universe acquisition. The
+budget is checked at bounded pipeline boundaries. Expiry raises `E_RUN_DEADLINE` in the cancelled
+category, includes only a sanitized stage name, preserves the previous immutable result, and does
+not publish a partial history snapshot. An in-flight provider request remains bounded by its
+shorter HTTP client timeout.
 
 ### `/results`
 
@@ -466,12 +477,14 @@ Syntax:
 /settings reset all --yes
 ```
 
-Phase 11A implementation contract: supported names are `interaction_mode` (`guided|advanced`),
+Supported names are `interaction_mode` (`guided|advanced`),
 `page_size` (integer 5 through 100), `confirm_exit` (`yes|no`), `number_format`
-(`compact|full`), and `show_next_actions` (`yes|no`). Names are case-insensitive. Output is a table
-of effective values and `default|user` sources. Setting page size updates the current result view
-without deleting filters or results. Resetting one field restores its default; reset all requires
-full `Yes`/`No` confirmation unless `--yes`. Preferences persist separately from Terms and cannot
+(`compact|full`), `show_next_actions` (`yes|no`), and `language` (`en|ko`). Names are
+case-insensitive. English is the complete default catalog; untranslated Korean entries fall back
+to English. Output is a table of effective values and `default|user` sources. Setting page size
+updates the current result view without deleting filters or results. Resetting one field restores
+its default; reset all requires full `Yes`/`No` confirmation unless `--yes`. Preferences persist
+separately from Terms, migrate schema 1 to schema 2 by adding the English default, and cannot
 contain credentials or arbitrary paths. Errors: `E_SETTING_UNKNOWN` with a close suggestion,
 `E_SETTING_VALUE` with allowed values, `E_PREFERENCE_READ`, `E_PREFERENCE_WRITE`, or
 `E_COMMAND_PARSE`.
