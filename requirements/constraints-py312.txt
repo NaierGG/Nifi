@@ -57,7 +57,7 @@ defusedxml==0.7.1
     # via py-serializable
 detect-secrets==1.5.0
     # via stock-screener-cli (pyproject.toml)
-filelock==3.32.0
+filelock==3.32.2
     # via cachecontrol
 fqdn==1.5.1
     # via jsonschema
