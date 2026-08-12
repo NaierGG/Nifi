@@ -45,7 +45,7 @@ colorama==0.4.6
     #   build
     #   click
     #   pytest
-coverage==7.15.2
+coverage==7.15.4
     # via pytest-cov
 cyclonedx-bom==7.3.1
     # via stock-screener-cli (pyproject.toml)
